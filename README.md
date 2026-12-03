@@ -4,6 +4,8 @@ A falling-block puzzle game: drop two-part pieces to match four of a color with 
 
 **Dev build:** https://bugpop-dev.wilminator.com (deployed from `main`, see [docs/cloudflare-setup.md](docs/cloudflare-setup.md))
 
+**Releases:** see [CHANGELOG.md](CHANGELOG.md). How versions, branches and releases work: [docs/releasing.md](docs/releasing.md).
+
 ## Run it
 
     npm ci

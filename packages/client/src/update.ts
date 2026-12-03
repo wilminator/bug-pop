@@ -13,6 +13,16 @@
 declare const __BUILD_ID__: string;
 export const BUILD_ID: string = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
 
+// The release version from the root package.json (see docs/releasing.md).
+declare const __APP_VERSION__: string;
+export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+
+/** "Version 0.1.0 (build 43ff6e2a)": shown in Settings so a bug report can name the exact build. */
+export function versionLabel(): string {
+  const commit = BUILD_ID.split('-')[0];
+  return commit && commit !== 'dev' ? `Version ${APP_VERSION} (build ${commit.slice(0, 8)})` : `Version ${APP_VERSION}`;
+}
+
 let latest: string | null = null; // last version.json answer
 let declined: string | null = null; // version the player said "not now" to
 

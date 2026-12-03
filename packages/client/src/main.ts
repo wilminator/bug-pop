@@ -11,7 +11,7 @@ import { setAdSlot, type AdsConfig } from './ads';
 import { httpCloud, makeRecord, newest, noCloud, recordState, timeAgo, type CloudSave, type SaveRecord } from './cloud';
 import { frameCells, inSeason, inWindow, lookChoices, loadSprites, powerName, seasonKey, testSkin, type SiteLook, type Skin } from './skin';
 import { isLayout, LAYOUTS, renderButtons, renderPreview } from './layouts';
-import { cleanUpdateMarker, decline, shouldOffer, updateNow } from './update';
+import { cleanUpdateMarker, decline, shouldOffer, updateNow, versionLabel } from './update';
 import { adoptSave, clearGame, loadGame, loadRecord, loadSettings, saveOwner, saveRecord, setPlayer, requestPersistence, saveGame, saveSettings, type Settings, type Motion, loadProgress, recordBeaten, sliderMax, mergeProgress, settingsChangedAt, lookNoticeSeen, markLookNotice } from './storage';
 import { Coach, createTutorialGame, markTutorialSeen, tutorialSeen, type Device } from './tutorial';
 import { scanRoom } from './scan';
@@ -268,6 +268,7 @@ async function main() {
   window.addEventListener('keydown', unlock);
 
   // ---- Screens ----
+  $('appVersion').textContent = versionLabel();
   const overlays = { title: $('title'), menu: $('menu'), setup: $('setup'), versusSetup: $('versusSetup'), room: $('roomScreen'), vsCard: $('vsCard'), settings: $('settingsScreen'), help: $('helpScreen'), tutorialOffer: $('tutorialOffer'), tutorialDone: $('tutorialDone'), offer: $('offer'), choose: $('choose'), update: $('update'), paused: $('paused'), result: $('result') };
   // A skin may paint its own picture behind the title page and the menu screens (CSS: html.has-art).
   if (skin.title?.background) {

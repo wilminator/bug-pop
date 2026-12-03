@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -16,6 +16,10 @@ function buildId(): string {
 }
 
 const BUILD_ID = buildId();
+
+// The release version (like 0.1.0) comes from the root package.json, the one place it is
+// set. docs/releasing.md says when to change it. Shown at the bottom of Settings.
+const APP_VERSION: string = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version;
 
 const versionFile = (): Plugin => ({
   name: 'bug-pop-version',
@@ -58,6 +62,6 @@ const precacheList = (): Plugin => {
 export default defineConfig({
   base: './',
   build: { target: 'es2022' },
-  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID), __APP_VERSION__: JSON.stringify(APP_VERSION) },
   plugins: [versionFile(), precacheList()],
 });
