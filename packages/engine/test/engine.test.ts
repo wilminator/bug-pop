@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_HEIGHT as H, BOARD_WIDTH as W, AFTER_CLEAR_TICKS, LAND_TICKS, fallSpeed, HELD_EXTRA_ROWS_PER_SECOND, bugCount, bugZoneRows, packLog, unpackLog, addBugs, currentLevel, endlessGame, endlessRound, ARRIVE_TICKS, FULL_BOARD_LEVEL, CLASSIC_FULL_BOARD_LEVEL, createGame, FINAL_LEVEL, MAX_LEVEL, isEndless, gravityInterval, softDropInterval, LOCK_TICKS, LOCK_RESETS, lockTicks, deserialize, emptyBoard, findMatches, idx,
+  BOARD_HEIGHT as H, BOARD_WIDTH as W, AFTER_CLEAR_TICKS, LAND_TICKS, fallSpeed, HELD_EXTRA_ROWS_PER_SECOND, bugCount, bugZoneRows, packLog, unpackLog, addBugs, currentLevel, endlessGame, endlessRound, ARRIVE_TICKS, FULL_BOARD_LEVEL, CLASSIC_FULL_BOARD_LEVEL, extraBugs, createGame, FINAL_LEVEL, MAX_LEVEL, isEndless, gravityInterval, softDropInterval, LOCK_TICKS, LOCK_RESETS, lockTicks, deserialize, emptyBoard, findMatches, idx,
   removeCells, pieceCells, SAVE_VERSION, fits, type Piece, cleanSweepBonus, scoreMultiplier, replay, SLO_MO, serialize, settleStep, step, type Action, type GameEvent, type Cell, type GameState,
 } from '../src';
 
@@ -507,9 +507,38 @@ describe('save and replay', () => {
     g.board[idx(0, 15)] = { t: 'half', c: 0, l: 'R' };
     g.board[idx(1, 15)] = { t: 'half', c: 2, l: 'L' };
     g.bugsLeft = 2;
+    delete g.extraBugs;
     g.piece = { x: 5, y: 2, rot: 1, a: 1, b: 1 };
     return g;
   }
+
+  it('past the full board, extra bugs fly in once 40 are popped, up to 39 at level 120', () => {
+    expect([80, 81, 82, 100, 119, 120, 150].map(l => extraBugs(l))).toEqual([0, 0, 1, 19, 38, 39, 39]);
+    expect(extraBugs(100, true)).toBe(0);
+    expect(createGame({ ...cfg, level: 81 }).extraBugs).toBeUndefined();
+    expect(createGame({ ...cfg, level: 100, classicBugRamp: true }).extraBugs).toBeUndefined();
+    const g = createGame({ ...cfg, level: 100 });
+    expect(g.bugsLeft).toBe(84);
+    expect(g.extraBugs).toBe(19);
+    // Pretend 39 are popped already: the board's last two bugs stand for the rest. Popping them makes 41.
+    g.board = emptyBoard();
+    g.board[idx(5, 15)] = { t: 'bug', c: 1 };
+    g.board[idx(5, 14)] = { t: 'bug', c: 1 };
+    g.bugsLeft = 45;
+    g.piece = { x: 5, y: 2, rot: 1, a: 1, b: 1 };
+    const events: GameEvent[] = [];
+    step(g, ['softOn']);
+    for (let i = 0; i < 2000 && !events.some(e => e.type === 'arrive'); i++) events.push(...step(g));
+    const arrive = events.find(e => e.type === 'arrive') as Extract<GameEvent, { type: 'arrive' }>;
+    expect(arrive.cells.length).toBe(19);
+    expect(g.bugsLeft).toBe(43 + 19);
+    expect(g.extraBugs).toBeUndefined();
+    expect(events.some(e => e.type === 'won')).toBe(false);
+    expect(findMatches(g.board)).toEqual([]);
+    // A save from the middle of such a level keeps the bugs still to come.
+    const mid = createGame({ ...cfg, level: 100 });
+    expect(deserialize(serialize(mid)).extraBugs).toBe(19);
+  });
 
   it('Endless: a round cleared with no halves left scores the sweep bonus, just before the next bugs arrive', () => {
     const g = lastBugsEndless();

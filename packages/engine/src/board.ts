@@ -173,6 +173,20 @@ export function bugCount(level: number, classic = false): number {
   return Math.min(MAX_BUGS, FIRST_BUGS + Math.max(0, level - 1));
 }
 
+/**
+ * Past the full board, levels still get one bug more each, up to MOST_BUGS_LEVEL (Mike, 2026-12-11):
+ * the board opens with MAX_BUGS, and the extra bugs fly in once EXTRA_AFTER_POPS of them are popped,
+ * so the board never holds more than MAX_BUGS at once. Level 82 has 1 extra, level 100 has 19, and
+ * Endless keeps adding them up to 39 at level 120.
+ */
+export const MOST_BUGS_LEVEL = 120, EXTRA_AFTER_POPS = 40;
+
+/** Bugs that fly in mid-level, after the first EXTRA_AFTER_POPS are popped (none with the classic ramp). */
+export function extraBugs(level: number, classic = false): number {
+  if (classic) return 0;
+  return Math.max(0, FIRST_BUGS + Math.min(level, MOST_BUGS_LEVEL) - 1 - MAX_BUGS);
+}
+
 /** The bug area opens to its full 13 rows from this level on; before it, at most 12 (Mike, 2026-11-17). */
 export const TALL_ZONE_LEVEL = 61;
 

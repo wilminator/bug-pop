@@ -189,6 +189,11 @@ export type GameState = {
    * played is config.level + round. Absent in older saves, which means 0.
    */
   round?: number;
+  /**
+   * Bugs still to fly in on this level or Endless round: they come once the bugs on the board are
+   * down by EXTRA_AFTER_POPS (see extraBugs). Absent in older saves and on most levels, which means none.
+   */
+  extraBugs?: number;
   /** Power-ups (only when config.powerUps is on). */
   power?: PowerState;
   /** Versus play (only when config.versus is on). */

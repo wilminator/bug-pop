@@ -1,7 +1,7 @@
 // App shell: menus, the fixed-rate game loop, saving, and wiring input,
 // rendering and sound together.
 
-import { createGame, step, MAX_LEVEL, FINAL_LEVEL, isEndless, endlessGame, endlessRound, SLO_MO, SLO_MO_COLORS, currentLevel, TICKS_PER_SECOND, BOARD_WIDTH, type GameEvent, type GameState, type Action } from '@bug-pop/engine';
+import { createGame, step, MAX_LEVEL, FINAL_LEVEL, isEndless, endlessGame, endlessRound, SLO_MO, SLO_MO_COLORS, currentLevel, bugsToGo, TICKS_PER_SECOND, BOARD_WIDTH, type GameEvent, type GameState, type Action } from '@bug-pop/engine';
 import './style.css';
 import { AudioManager } from './audio';
 import { InputManager, type InputFrame, type Nav } from './input';
@@ -603,7 +603,7 @@ async function main() {
     const shot = $('offerShot');
     shot.replaceChildren(thumbnail(s, skin, images, settings.shapesOnPieces));
     const where = loadRecord()?.state === rec.state ? 'on this device' : `on your ${rec.device}`;
-    $('offerText').textContent = `${levelName(s)}, ${s.bugsLeft} bugs left, score ${s.score}. Saved ${where}, ${timeAgo(rec.savedAt)}.`;
+    $('offerText').textContent = `${levelName(s)}, ${bugsToGo(s)} bugs left, score ${s.score}. Saved ${where}, ${timeAgo(rec.savedAt)}.`;
     show('offer');
   };
   let offerBackTo: Mode = 'setup';
@@ -1159,7 +1159,7 @@ async function main() {
       ? `Level ${FINAL_LEVEL} cleared. Score ${state.score}. Endless mode is now open at this speed.`
       : won
         ? `${levelName(state)} cleared. Score ${state.score}.`
-        : `${state.bugsLeft} bugs left on ${levelName(state).toLowerCase()}. Score ${state.score}.`;
+        : `${bugsToGo(state)} bugs left on ${levelName(state).toLowerCase()}. Score ${state.score}.`;
     $('nextLevel').hidden = !won || lvl >= MAX_LEVEL;
     $('nextLevel').textContent = beatGame ? 'Play Endless' : endless ? 'Next round' : 'Next level';
     show('result');
@@ -1361,7 +1361,7 @@ async function main() {
 
   // ---- Signed in with a game that isn't the account's: keep one, never overwrite silently ----
   const describe = (rec: SaveRecord, s: GameState, where: string) =>
-    `${levelName(s)}, ${s.bugsLeft} bugs left, score ${s.score}. ${where}, saved ${timeAgo(rec.savedAt)}.`;
+    `${levelName(s)}, ${bugsToGo(s)} bugs left, score ${s.score}. ${where}, saved ${timeAgo(rec.savedAt)}.`;
   let choice: { local: SaveRecord; remote: SaveRecord } | null = null;
   /**
    * This device's game was played signed out (or by another account). If the account has no game
