@@ -73,6 +73,7 @@ export function normalizeConfig(c: GameConfig): GameConfig {
     ...(c.cleanSweep === false ? { cleanSweep: false } : {}),
     ...(c.classicScoring ? { classicScoring: true } : {}),
     ...(c.classicBugZone ? { classicBugZone: true } : {}),
+    ...(c.classicBugRamp ? { classicBugRamp: true } : {}),
     ...(c.classicLock ? { classicLock: true } : {}),
     ...(c.endless ? { endless: true } : {}),
     ...(c.powerUps ? { powerUps: true } : {}),
@@ -109,7 +110,7 @@ export function createGame(config: GameConfig): GameState {
   };
   if (cfg.versus) s.versus = { lines: 0, waiting: [], received: [], fallTicks: null };
   if (cfg.powerUps) s.power = { meter: cfg.startPower?.meter ?? 0, held: cfg.startPower?.held ?? null, freeze: 0, recent: [], queued: null, blast: false };
-  s.bugsLeft = placeBugs(s.board, s, cfg.level, cfg.colors, cfg.classicBugZone);
+  s.bugsLeft = placeBugs(s.board, s, cfg.level, cfg.colors, cfg.classicBugZone, cfg.classicBugRamp);
   s.next = randomPair(s);
   spawn(s, []);
   return s;
@@ -264,7 +265,7 @@ function nextRound(s: GameState, events: GameEvent[]) {
   checkCleanSweep(s, events); // Endless: the board has settled, so this is the sweep check for the round just cleared
   s.round = (s.round ?? 0) + 1;
   const lvl = currentLevel(s);
-  const { cells, replaced } = addBugs(s.board, s, bugCount(lvl), s.config.colors, bugZoneRows(lvl, s.config.classicBugZone));
+  const { cells, replaced } = addBugs(s.board, s, bugCount(lvl, s.config.classicBugRamp), s.config.colors, bugZoneRows(lvl, s.config.classicBugZone, s.config.classicBugRamp));
   s.bugsLeft = cells.length;
   s.phaseTimer = Math.max(s.phaseTimer, ARRIVE_TICKS);
   events.push({ type: 'arrive', cells, replaced, round: s.round });

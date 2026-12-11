@@ -108,6 +108,11 @@ export type GameConfig = {
    */
   classicBugZone?: boolean;
   /**
+   * true: the classic bug ramp, 4 more bugs every 3 levels (84 by level 60). Absent or false:
+   * one more bug each level, 4 on level 1 up to 84 at level 81 (see bugCount).
+   */
+  classicBugRamp?: boolean;
+  /**
    * true: power-ups are on (Freeze, Bomb, Drill; opt-in, Mike 2026-11-19). Absent or false: the
    * engine never touches any power-up code, so vanilla games, saves and replays are unchanged.
    */

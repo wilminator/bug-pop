@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_HEIGHT as H, BOARD_WIDTH as W, AFTER_CLEAR_TICKS, LAND_TICKS, fallSpeed, HELD_EXTRA_ROWS_PER_SECOND, bugCount, bugZoneRows, packLog, unpackLog, addBugs, currentLevel, endlessGame, endlessRound, ARRIVE_TICKS, FULL_BOARD_LEVEL, createGame, FINAL_LEVEL, MAX_LEVEL, isEndless, gravityInterval, softDropInterval, LOCK_TICKS, LOCK_RESETS, lockTicks, deserialize, emptyBoard, findMatches, idx,
+  BOARD_HEIGHT as H, BOARD_WIDTH as W, AFTER_CLEAR_TICKS, LAND_TICKS, fallSpeed, HELD_EXTRA_ROWS_PER_SECOND, bugCount, bugZoneRows, packLog, unpackLog, addBugs, currentLevel, endlessGame, endlessRound, ARRIVE_TICKS, FULL_BOARD_LEVEL, CLASSIC_FULL_BOARD_LEVEL, createGame, FINAL_LEVEL, MAX_LEVEL, isEndless, gravityInterval, softDropInterval, LOCK_TICKS, LOCK_RESETS, lockTicks, deserialize, emptyBoard, findMatches, idx,
   removeCells, pieceCells, SAVE_VERSION, fits, type Piece, cleanSweepBonus, scoreMultiplier, replay, SLO_MO, serialize, settleStep, step, type Action, type GameEvent, type Cell, type GameState,
 } from '../src';
 
@@ -384,18 +384,25 @@ describe('save and replay', () => {
     expect(replay({ ...next, startScore: 5000 }, live.log, live.tick).score).not.toBe(live.score);
   });
 
-  it('bugs grow 4 every 3 levels from 4, reaching 84 at level 60', () => {
-    expect([0, 2, 3, 10, 20, 59, 60, 90].map(bugCount)).toEqual([4, 4, 8, 16, 28, 80, 84, 84]);
-    expect(FULL_BOARD_LEVEL).toBe(60);
+  it('bugs grow one a level from 4 on level 1, reaching 84 at level 81', () => {
+    expect([0, 1, 2, 3, 10, 20, 50, 80, 81, 100, 130].map(l => bugCount(l))).toEqual([4, 4, 5, 6, 13, 23, 53, 83, 84, 84, 84]);
+    expect(FULL_BOARD_LEVEL).toBe(81);
+  });
+
+  it('classicBugRamp: 4 more bugs every 3 levels from 4, reaching 84 at level 60', () => {
+    expect([0, 2, 3, 10, 20, 59, 60, 90].map(l => bugCount(l, true))).toEqual([4, 4, 8, 16, 28, 80, 84, 84]);
+    expect(CLASSIC_FULL_BOARD_LEVEL).toBe(60);
   });
 
   it('classic bug area grows a row as it gets crowded, 12 rows at most until level 61, then 13', () => {
-    expect([0, 44, 45, 51, 57, 60, 61, 100].map(l => bugZoneRows(l, true))).toEqual([10, 10, 11, 12, 12, 12, 13, 13]);
+    expect([0, 44, 45, 51, 57, 60, 61, 100].map(l => bugZoneRows(l, true, true))).toEqual([10, 10, 11, 12, 12, 12, 13, 13]);
   });
 
-  it('early levels keep bugs low: the bottom third on level 1, back to normal by the mid-40s', () => {
+  it('early levels keep bugs low: the bottom third on level 1, back to normal by the low 40s', () => {
     const levels = [1, 7, 8, 15, 22, 30, 40, 45, 50, 60, 61, 100];
-    expect(levels.map(l => bugZoneRows(l))).toEqual([5, 5, 5, 6, 7, 9, 10, 11, 11, 12, 13, 13]);
+    expect(levels.map(l => bugZoneRows(l))).toEqual([5, 5, 5, 6, 7, 8, 9, 10, 10, 10, 12, 13]);
+    // With the classic bug ramp (more bugs sooner) the area grows faster.
+    expect(levels.map(l => bugZoneRows(l, false, true))).toEqual([5, 5, 5, 6, 7, 9, 10, 11, 11, 12, 13, 13]);
     // Never taller than the classic area, never shrinking, and while lowered never more than two-thirds full.
     let last = 0;
     for (let l = 1; l <= 100; l++) {
@@ -405,7 +412,9 @@ describe('save and replay', () => {
       expect(rows).toBeGreaterThanOrEqual(last);
       last = rows;
     }
-    for (let l = 45; l <= 100; l++) expect(bugZoneRows(l)).toBe(bugZoneRows(l, true));
+    for (let l = 42; l <= 60; l++) expect(bugZoneRows(l)).toBe(bugZoneRows(l, true));
+    for (let l = 62; l <= 100; l++) expect(bugZoneRows(l)).toBe(bugZoneRows(l, true));
+    for (let l = 45; l <= 100; l++) expect(bugZoneRows(l, false, true)).toBe(bugZoneRows(l, true, true));
   });
 
   it('every level opens with bugs only in its area and never four bugs in a line', () => {
@@ -430,9 +439,18 @@ describe('save and replay', () => {
     }
   });
 
-  it('every bug fits on a crowded level-60 board (84 bugs in 12 rows) without opening matches', () => {
+  it('every bug fits on a crowded level-81 board (84 bugs in 13 rows) without opening matches', () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const s = createGame({ ...cfg, seed, level: 60, colors: 2 + (seed % 4) });
+      const s = createGame({ ...cfg, seed, level: 81, colors: 2 + (seed % 4) });
+      expect(s.bugsLeft).toBe(84);
+      expect(s.board.slice(0, (H - 13) * W).every(c => c === null || c.t !== 'bug')).toBe(true);
+      expect(findMatches(s.board).length).toBe(0);
+    }
+  });
+
+  it('classicBugRamp: every bug fits on a crowded level-60 board (84 bugs in 12 rows) without opening matches', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = createGame({ ...cfg, seed, level: 60, colors: 2 + (seed % 4), classicBugRamp: true });
       expect(s.bugsLeft).toBe(84);
       expect(s.board.slice(0, (H - 12) * W).every(c => c === null || c.t !== 'bug')).toBe(true);
       expect(findMatches(s.board).length).toBe(0);
@@ -440,7 +458,7 @@ describe('save and replay', () => {
   });
 
   it('plays on past the full board: same bug count, pieces fall a little faster', () => {
-    const lFull = createGame({ ...cfg, speed: 0, level: 61 }), l90 = createGame({ ...cfg, speed: 0, level: 90 });
+    const lFull = createGame({ ...cfg, speed: 0, level: FULL_BOARD_LEVEL }), l90 = createGame({ ...cfg, speed: 0, level: 90 });
     expect(l90.config.level).toBe(90);
     expect(l90.bugsLeft).toBe(lFull.bugsLeft);
     expect(gravityInterval(l90)).toBeLessThan(gravityInterval(lFull));
