@@ -1,6 +1,6 @@
 {
   "name": "@bug-pop/relay",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "private": true,
   "license": "GPL-3.0-only",
   "description": "Minimal reference relay for Bug Pop online versus: 1 against 1 quick match, no accounts.",
