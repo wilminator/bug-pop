@@ -401,3 +401,6 @@ button.link { border: none; background: none; padding: 4px; min-height: 0; color
 .notice { position: fixed; z-index: 60; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); background: var(--card); color: var(--text); border: 2px solid #ffb703; border-radius: 12px; padding: 12px 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); }
 .notice[hidden] { display: none; }
 .notice p { margin: 0 0 10px; font-size: 16px; }
+
+/* Settings: the version and build, small and quiet at the bottom. */
+.app-version { margin: 14px 0 0; font-size: 0.8em; color: var(--dim); text-align: center; }

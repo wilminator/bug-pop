@@ -12,6 +12,11 @@
 
 declare const __BUILD_ID__: string;
 export const BUILD_ID: string = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev';
+declare const __APP_VERSION__: string;
+/** The released version (semver), e.g. 0.1.0. */
+export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+/** What Settings shows: the version, plus the build's commit so a bug report names the exact build. */
+export const versionLabel = () => `Bug Pop v${APP_VERSION} (build ${BUILD_ID.split('-')[0]!.slice(0, 7)})`;
 
 let latest: string | null = null; // last version.json answer
 let declined: string | null = null; // version the player said "not now" to

@@ -11,7 +11,7 @@ import { setAdSlot, type AdsConfig } from './ads';
 import { httpCloud, makeRecord, newest, noCloud, recordState, timeAgo, type CloudSave, type SaveRecord } from './cloud';
 import { frameCells, inSeason, inWindow, lookChoices, loadSprites, powerName, seasonKey, testSkin, type SiteLook, type Skin } from './skin';
 import { isLayout, LAYOUTS, renderButtons, renderPreview } from './layouts';
-import { cleanUpdateMarker, decline, shouldOffer, updateNow } from './update';
+import { cleanUpdateMarker, decline, shouldOffer, updateNow, versionLabel } from './update';
 import { adoptSave, clearGame, loadGame, loadRecord, loadSettings, saveOwner, saveRecord, setPlayer, requestPersistence, saveGame, saveSettings, type Settings, type Motion, loadProgress, recordBeaten, sliderMax, mergeProgress, settingsChangedAt, lookNoticeSeen, markLookNotice } from './storage';
 import { Coach, createTutorialGame, markTutorialSeen, tutorialSeen, type Device } from './tutorial';
 import { scanRoom } from './scan';
@@ -332,6 +332,7 @@ async function main() {
   const speed = $<HTMLSelectElement>('speed'), colors = $<HTMLSelectElement>('colors');
   const exitSel = $<HTMLSelectElement>('exit');
   const autoNext = $<HTMLInputElement>('autoNext');
+  $('appVersion').textContent = versionLabel();
   const touchLayoutSel = $<HTMLSelectElement>('touchLayout');
   const motionSel = $<HTMLSelectElement>('motion');
   const powerUpsBox = $<HTMLInputElement>('powerUps');
