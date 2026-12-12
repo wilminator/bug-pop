@@ -5,7 +5,7 @@
 // Math.random, so the same config + the same actions always give the same game.
 
 import { BOARD_HEIGHT, BOARD_WIDTH } from './types';
-import { addBugs, bugCount, bugZoneRows, EXTRA_AFTER_POPS, extraBugs, MAX_BUGS, emptyBoard, findMatches, fits, idx, matchLines, pieceCells, placeBugs, removeCells, settleStep } from './board';
+import { addBugs, bugCount, MAX_BUGS, EXTRA_AFTER_POPS, extraBugs, bugZoneRows, emptyBoard, findMatches, fits, idx, matchLines, pieceCells, placeBugs, removeCells, settleStep } from './board';
 import { randInt } from './rng';
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
 import { ACTIONS, POWER_KINDS, SOLO_POWER_KINDS, SAVE_VERSION, type Action, type Attack, type ReceivedAttack, type PowerKind, type PowerState, type GameConfig, type GameEvent, type GameState, type Piece } from './types';
@@ -77,6 +77,7 @@ export function normalizeConfig(c: GameConfig): GameConfig {
     ...(c.classicScoring ? { classicScoring: true } : {}),
     ...(c.classicBugZone ? { classicBugZone: true } : {}),
     ...(c.classicBugRamp ? { classicBugRamp: true } : {}),
+    ...(c.flyIn ? { flyIn: true } : {}),
     ...(c.classicLock ? { classicLock: true } : {}),
     ...(c.endless ? { endless: true } : {}),
     ...(c.powerUps ? { powerUps: true } : {}),
@@ -114,8 +115,6 @@ export function createGame(config: GameConfig): GameState {
   if (cfg.versus) s.versus = { lines: 0, waiting: [], received: [], fallTicks: null };
   if (cfg.powerUps) s.power = { meter: cfg.startPower?.meter ?? 0, held: cfg.startPower?.held ?? null, freeze: 0, recent: [], queued: null, blast: false };
   s.bugsLeft = placeBugs(s.board, s, cfg.level, cfg.colors, cfg.classicBugZone, cfg.classicBugRamp);
-  const extra = extraBugs(cfg.level, cfg.classicBugRamp);
-  if (extra) s.extraBugs = extra;
   s.next = randomPair(s);
   spawn(s, []);
   return s;
@@ -273,13 +272,13 @@ function nextRound(s: GameState, events: GameEvent[]) {
   const lvl = currentLevel(s);
   const { cells, replaced } = addBugs(s.board, s, bugCount(lvl, s.config.classicBugRamp), s.config.colors, bugZoneRows(lvl, s.config.classicBugZone, s.config.classicBugRamp));
   s.bugsLeft = cells.length;
-  const extra = extraBugs(lvl, s.config.classicBugRamp);
+  const extra = s.config.flyIn ? extraBugs(lvl, s.config.classicBugRamp) : 0;
   if (extra) s.extraBugs = extra; else delete s.extraBugs;
   s.phaseTimer = Math.max(s.phaseTimer, ARRIVE_TICKS);
   events.push({ type: 'arrive', cells, replaced, round: s.round });
 }
 
-/** Past the full board: once enough bugs are popped, the level's extra bugs fly in like an Endless round's. */
+/** Endless fly-in: once enough bugs are popped, the round's extra bugs crawl in like a new round's. */
 function bringExtras(s: GameState, events: GameEvent[]) {
   const lvl = currentLevel(s);
   const { cells, replaced } = addBugs(s.board, s, s.extraBugs!, s.config.colors, bugZoneRows(lvl, s.config.classicBugZone, s.config.classicBugRamp));

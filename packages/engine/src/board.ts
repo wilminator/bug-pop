@@ -157,31 +157,31 @@ export function settleStep(board: Cell[]): boolean {
 }
 
 /** Bugs on level 1, and the most a board ever gets. */
-export const FIRST_BUGS = 4, MAX_BUGS = 84;
+export const FIRST_BUGS = 4, MAX_BUGS = 103;
 /**
  * One more bug each level (Jeanne and Mike, 2026-12-11): 4 on level 1, 5 on level 2, and so on,
- * up to MAX_BUGS at FULL_BOARD_LEVEL (81). 84 bugs fill about 81% of the 13-row bug area, the
- * fullest board a player can still dig out of; past it the levels only get faster.
+ * up to MAX_BUGS at FULL_BOARD_LEVEL (100). 103 bugs fill 103 of the 104 cells of the 13-row bug
+ * area, all there from the start and packed with no line of four (Mike's pick, like Jeanne's other
+ * game); the top 3 rows stay clear. Endless holds at 103.
  */
 export const FULL_BOARD_LEVEL = MAX_BUGS - FIRST_BUGS + 1;
 /** The classic ramp: 4 more bugs every this many levels, so 84 bugs by level 60 (Mike, 2026-11-17). */
-export const LEVELS_PER_4_BUGS = 3;
-export const CLASSIC_FULL_BOARD_LEVEL = ((MAX_BUGS - FIRST_BUGS) / 4) * LEVELS_PER_4_BUGS;
+export const LEVELS_PER_4_BUGS = 3, CLASSIC_MAX_BUGS = 84;
+export const CLASSIC_FULL_BOARD_LEVEL = ((CLASSIC_MAX_BUGS - FIRST_BUGS) / 4) * LEVELS_PER_4_BUGS;
 
 export function bugCount(level: number, classic = false): number {
-  if (classic) return Math.min(MAX_BUGS, FIRST_BUGS + 4 * Math.floor(level / LEVELS_PER_4_BUGS));
+  if (classic) return Math.min(CLASSIC_MAX_BUGS, FIRST_BUGS + 4 * Math.floor(level / LEVELS_PER_4_BUGS));
   return Math.min(MAX_BUGS, FIRST_BUGS + Math.max(0, level - 1));
 }
 
 /**
- * Past the full board, levels still get one bug more each, up to MOST_BUGS_LEVEL (Mike, 2026-12-11):
- * the board opens with MAX_BUGS, and the extra bugs fly in once EXTRA_AFTER_POPS of them are popped,
- * so the board never holds more than MAX_BUGS at once. Level 82 has 1 extra, level 100 has 19, and
- * Endless keeps adding them up to 39 at level 120.
+ * Endless fly-in (config.flyIn, Mike 2026-12-11; off in our release): each Endless round past level
+ * 100 still gets one bug more per level, up to MOST_BUGS_LEVEL. The round's first MAX_BUGS arrive as
+ * usual, and the extras fly in once EXTRA_AFTER_POPS are popped: 1 extra at level 101, up to 20 at 120.
  */
 export const MOST_BUGS_LEVEL = 120, EXTRA_AFTER_POPS = 40;
 
-/** Bugs that fly in mid-level, after the first EXTRA_AFTER_POPS are popped (none with the classic ramp). */
+/** Extra Endless bugs that fly in mid-round with config.flyIn (none with the classic ramp). */
 export function extraBugs(level: number, classic = false): number {
   if (classic) return 0;
   return Math.max(0, FIRST_BUGS + Math.min(level, MOST_BUGS_LEVEL) - 1 - MAX_BUGS);
@@ -249,6 +249,24 @@ export function placeBugs(board: Cell[], holder: { rng: number }, level: number,
       board[idx(x, y)] = { t: 'bug', c: chosen };
       placed++;
       break;
+    }
+  }
+  // A packed board (up to 103 bugs in 104 cells) can run out of random tries: walk every empty
+  // cell left in the area instead, still never opening a line of four (a line of three only if it must).
+  for (let y = top; y < H && placed < count; y++) {
+    for (let x = 0; x < W && placed < count; x++) {
+      if (board[idx(x, y)] !== null) continue;
+      const want = placed % colors;
+      let chosen = -1;
+      for (let pass = 0; pass < 2 && chosen < 0; pass++) {
+        for (let k = 0; k < colors; k++) {
+          const c = (want + k) % colors;
+          if (pass === 0 ? !wouldLine(x, y, c) : lineThrough(board, x, y, c) < MATCH_LENGTH) { chosen = c; break; }
+        }
+      }
+      if (chosen < 0) continue;
+      board[idx(x, y)] = { t: 'bug', c: chosen };
+      placed++;
     }
   }
   return placed;
