@@ -4,6 +4,12 @@ What changed in each release of Bug Pop, in plain words. Versions follow
 [semantic versioning](https://semver.org/): a new feature bumps the middle number,
 a fix bumps the last one.
 
+## v0.1.1 (2026-12-12)
+
+- **Version in Settings.** The bottom of the Settings screen shows the version and
+  build, handy for bug reports.
+- This changelog.
+
 ## v0.1.0 (2026-12-12)
 
 The first numbered release. It includes everything built so far: single player
@@ -20,8 +26,6 @@ New in this release:
   rows, with no line of four, and the top 3 rows clear for steering.
 - **Endless keeps growing until you lose.** Each round brings that level's full
   count, up to 103, and new bugs take over pieces where they need the room.
-- **Version in Settings.** The bottom of the Settings screen shows the version and
-  build, handy for bug reports.
 - For builders: the old bug ramp is still available as `classicBugRamp`, and an
   Endless "fly-in" option (`flyIn`, off by default) adds extra bugs mid-round past
   level 100.
