@@ -1,6 +1,6 @@
 // Canvas drawing. Reads the game state and the skin; never changes either.
 
-import { BOARD_HEIGHT as H, BOARD_WIDTH as W, DRILL_DEPTH, METER_FULL, idx, pieceCells, type PowerKind, endlessGame, endlessRound, currentLevel, scoreMultiplier, type GameState, type Link } from '@bug-pop/engine';
+import { BOARD_HEIGHT as H, BOARD_WIDTH as W, DRILL_DEPTH, METER_FULL, idx, pieceCells, type PowerKind, endlessGame, endlessRound, currentLevel, bugsToGo, scoreMultiplier, type GameState, type Link } from '@bug-pop/engine';
 import type { Motion } from './storage';
 import { DEFAULT_EXITS, frameCells, powerName, type ExitStyle, type ObjectKind, type ShapeKind, type Skin, type SpriteImages } from './skin';
 
@@ -640,7 +640,7 @@ export function render(ctx: CanvasRenderingContext2D, s: GameState, skin: Skin, 
   if (layout.portrait) {
     const y = by - c * 2.3;
     if (first) stat(...first, bx, y, 'left', firstScale);
-    stat('BUGS', String(s.bugsLeft), bx + c * 2, y);
+    stat('BUGS', String(bugsToGo(s)), bx + c * 2, y);
     stat('SCORE', String(s.score), bx + c * W, y, 'right');
     // The multiplier sits small under the score, in the gap above the board.
     ctx.textAlign = 'right';
@@ -663,7 +663,7 @@ export function render(ctx: CanvasRenderingContext2D, s: GameState, skin: Skin, 
     drawNext(ctx, s, skin, x, by + c * 0.7, c, opt);
     if (first) stat(...first, x, by + c * 3.2);
     stat('SPEED', speedName, x, by + c * 5.2);
-    stat('BUGS', String(s.bugsLeft), x, by + c * 7.2);
+    stat('BUGS', String(bugsToGo(s)), x, by + c * 7.2);
     stat('SCORE', String(s.score), x, by + c * 9.2);
     stat('MULTIPLIER', '', x, by + c * 11.2);
     ctx.fillStyle = multColor(s, skin);

@@ -156,14 +156,35 @@ export function settleStep(board: Cell[]): boolean {
   return moved;
 }
 
-/** Bugs on level 0, and the most a board ever gets. */
-export const FIRST_BUGS = 4, MAX_BUGS = 84;
-/** 4 more bugs every this many levels, so the board reaches 84 bugs at level 60 (Mike, 2026-11-17). */
-export const LEVELS_PER_4_BUGS = 3;
-export const FULL_BOARD_LEVEL = ((MAX_BUGS - FIRST_BUGS) / 4) * LEVELS_PER_4_BUGS;
+/** Bugs on level 1, and the most a board ever gets. */
+export const FIRST_BUGS = 4, MAX_BUGS = 103;
+/**
+ * One more bug each level (Jeanne and Mike, 2026-12-11): 4 on level 1, 5 on level 2, and so on,
+ * up to MAX_BUGS at FULL_BOARD_LEVEL (100). 103 bugs fill 103 of the 104 cells of the 13-row bug
+ * area, all there from the start and packed with no line of four (Mike's pick, like Jeanne's other
+ * game); the top 3 rows stay clear. Endless holds at 103.
+ */
+export const FULL_BOARD_LEVEL = MAX_BUGS - FIRST_BUGS + 1;
+/** The classic ramp: 4 more bugs every this many levels, so 84 bugs by level 60 (Mike, 2026-11-17). */
+export const LEVELS_PER_4_BUGS = 3, CLASSIC_MAX_BUGS = 84;
+export const CLASSIC_FULL_BOARD_LEVEL = ((CLASSIC_MAX_BUGS - FIRST_BUGS) / 4) * LEVELS_PER_4_BUGS;
 
-export function bugCount(level: number): number {
-  return Math.min(MAX_BUGS, FIRST_BUGS + 4 * Math.floor(level / LEVELS_PER_4_BUGS));
+export function bugCount(level: number, classic = false): number {
+  if (classic) return Math.min(CLASSIC_MAX_BUGS, FIRST_BUGS + 4 * Math.floor(level / LEVELS_PER_4_BUGS));
+  return Math.min(MAX_BUGS, FIRST_BUGS + Math.max(0, level - 1));
+}
+
+/**
+ * Endless fly-in (config.flyIn, Mike 2026-12-11; off in our release): each Endless round past level
+ * 100 still gets one bug more per level, up to MOST_BUGS_LEVEL. The round's first MAX_BUGS arrive as
+ * usual, and the extras fly in once EXTRA_AFTER_POPS are popped: 1 extra at level 101, up to 20 at 120.
+ */
+export const MOST_BUGS_LEVEL = 120, EXTRA_AFTER_POPS = 40;
+
+/** Extra Endless bugs that fly in mid-round with config.flyIn (none with the classic ramp). */
+export function extraBugs(level: number, classic = false): number {
+  if (classic) return 0;
+  return Math.max(0, FIRST_BUGS + Math.min(level, MOST_BUGS_LEVEL) - 1 - MAX_BUGS);
 }
 
 /** The bug area opens to its full 13 rows from this level on; before it, at most 12 (Mike, 2026-11-17). */
@@ -174,8 +195,8 @@ export const TALL_ZONE_LEVEL = 61;
  * bugs get crowded, to keep some wiggle room, but stays at 12 rows or fewer until
  * TALL_ZONE_LEVEL and never goes past 13.
  */
-export function bugZoneRows(level: number, classic = false): number {
-  const n = bugCount(level);
+export function bugZoneRows(level: number, classic = false, classicRamp = false): number {
+  const n = bugCount(level, classicRamp);
   const roomy = n >= 80 ? 13 : n >= 72 ? 12 : n >= 64 ? 11 : 10;
   const normal = level >= TALL_ZONE_LEVEL ? 13 : Math.min(12, roomy);
   if (classic) return normal;
@@ -194,9 +215,9 @@ export const LOW_ZONE_ROWS = 5, LOW_ZONE_END_ROWS = 11, LOW_ZONE_END_LEVEL = 50;
  * Scatter bugs for a level. Colors cycle so they stay balanced, and we avoid
  * placing three of one color in a line so the opening board is fair.
  */
-export function placeBugs(board: Cell[], holder: { rng: number }, level: number, colors: number, classicZone = false): number {
-  const count = bugCount(level);
-  const top = H - bugZoneRows(level, classicZone);
+export function placeBugs(board: Cell[], holder: { rng: number }, level: number, colors: number, classicZone = false, classicRamp = false): number {
+  const count = bugCount(level, classicRamp);
+  const top = H - bugZoneRows(level, classicZone, classicRamp);
   const sameRun = (x: number, y: number, c: Color, dx: number, dy: number) => {
     let n = 0;
     for (let s = 1; s <= 2; s++) {
@@ -228,6 +249,24 @@ export function placeBugs(board: Cell[], holder: { rng: number }, level: number,
       board[idx(x, y)] = { t: 'bug', c: chosen };
       placed++;
       break;
+    }
+  }
+  // A packed board (up to 103 bugs in 104 cells) can run out of random tries: walk every empty
+  // cell left in the area instead, still never opening a line of four (a line of three only if it must).
+  for (let y = top; y < H && placed < count; y++) {
+    for (let x = 0; x < W && placed < count; x++) {
+      if (board[idx(x, y)] !== null) continue;
+      const want = placed % colors;
+      let chosen = -1;
+      for (let pass = 0; pass < 2 && chosen < 0; pass++) {
+        for (let k = 0; k < colors; k++) {
+          const c = (want + k) % colors;
+          if (pass === 0 ? !wouldLine(x, y, c) : lineThrough(board, x, y, c) < MATCH_LENGTH) { chosen = c; break; }
+        }
+      }
+      if (chosen < 0) continue;
+      board[idx(x, y)] = { t: 'bug', c: chosen };
+      placed++;
     }
   }
   return placed;

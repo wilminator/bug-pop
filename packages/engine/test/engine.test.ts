@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_HEIGHT as H, BOARD_WIDTH as W, AFTER_CLEAR_TICKS, LAND_TICKS, fallSpeed, HELD_EXTRA_ROWS_PER_SECOND, bugCount, bugZoneRows, packLog, unpackLog, addBugs, currentLevel, endlessGame, endlessRound, ARRIVE_TICKS, FULL_BOARD_LEVEL, createGame, FINAL_LEVEL, MAX_LEVEL, isEndless, gravityInterval, softDropInterval, LOCK_TICKS, LOCK_RESETS, lockTicks, deserialize, emptyBoard, findMatches, idx,
+  BOARD_HEIGHT as H, BOARD_WIDTH as W, AFTER_CLEAR_TICKS, LAND_TICKS, fallSpeed, HELD_EXTRA_ROWS_PER_SECOND, bugCount, bugZoneRows, packLog, unpackLog, addBugs, currentLevel, endlessGame, endlessRound, ARRIVE_TICKS, FULL_BOARD_LEVEL, CLASSIC_FULL_BOARD_LEVEL, extraBugs, bugsToGo, MAX_BUGS, createGame, FINAL_LEVEL, MAX_LEVEL, isEndless, gravityInterval, softDropInterval, LOCK_TICKS, LOCK_RESETS, lockTicks, deserialize, emptyBoard, findMatches, idx,
   removeCells, pieceCells, SAVE_VERSION, fits, type Piece, cleanSweepBonus, scoreMultiplier, replay, SLO_MO, serialize, settleStep, step, type Action, type GameEvent, type Cell, type GameState,
 } from '../src';
 
@@ -384,18 +384,25 @@ describe('save and replay', () => {
     expect(replay({ ...next, startScore: 5000 }, live.log, live.tick).score).not.toBe(live.score);
   });
 
-  it('bugs grow 4 every 3 levels from 4, reaching 84 at level 60', () => {
-    expect([0, 2, 3, 10, 20, 59, 60, 90].map(bugCount)).toEqual([4, 4, 8, 16, 28, 80, 84, 84]);
-    expect(FULL_BOARD_LEVEL).toBe(60);
+  it('bugs grow one a level from 4 on level 1, reaching 103 at level 100', () => {
+    expect([0, 1, 2, 3, 10, 20, 50, 81, 97, 99, 100, 130].map(l => bugCount(l))).toEqual([4, 4, 5, 6, 13, 23, 53, 84, 100, 102, 103, 103]);
+    expect(FULL_BOARD_LEVEL).toBe(100);
+  });
+
+  it('classicBugRamp: 4 more bugs every 3 levels from 4, reaching 84 at level 60', () => {
+    expect([0, 2, 3, 10, 20, 59, 60, 90].map(l => bugCount(l, true))).toEqual([4, 4, 8, 16, 28, 80, 84, 84]);
+    expect(CLASSIC_FULL_BOARD_LEVEL).toBe(60);
   });
 
   it('classic bug area grows a row as it gets crowded, 12 rows at most until level 61, then 13', () => {
-    expect([0, 44, 45, 51, 57, 60, 61, 100].map(l => bugZoneRows(l, true))).toEqual([10, 10, 11, 12, 12, 12, 13, 13]);
+    expect([0, 44, 45, 51, 57, 60, 61, 100].map(l => bugZoneRows(l, true, true))).toEqual([10, 10, 11, 12, 12, 12, 13, 13]);
   });
 
-  it('early levels keep bugs low: the bottom third on level 1, back to normal by the mid-40s', () => {
+  it('early levels keep bugs low: the bottom third on level 1, back to normal by the low 40s', () => {
     const levels = [1, 7, 8, 15, 22, 30, 40, 45, 50, 60, 61, 100];
-    expect(levels.map(l => bugZoneRows(l))).toEqual([5, 5, 5, 6, 7, 9, 10, 11, 11, 12, 13, 13]);
+    expect(levels.map(l => bugZoneRows(l))).toEqual([5, 5, 5, 6, 7, 8, 9, 10, 10, 10, 12, 13]);
+    // With the classic bug ramp (more bugs sooner) the area grows faster.
+    expect(levels.map(l => bugZoneRows(l, false, true))).toEqual([5, 5, 5, 6, 7, 9, 10, 11, 11, 12, 13, 13]);
     // Never taller than the classic area, never shrinking, and while lowered never more than two-thirds full.
     let last = 0;
     for (let l = 1; l <= 100; l++) {
@@ -405,7 +412,9 @@ describe('save and replay', () => {
       expect(rows).toBeGreaterThanOrEqual(last);
       last = rows;
     }
-    for (let l = 45; l <= 100; l++) expect(bugZoneRows(l)).toBe(bugZoneRows(l, true));
+    for (let l = 42; l <= 60; l++) expect(bugZoneRows(l)).toBe(bugZoneRows(l, true));
+    for (let l = 62; l <= 100; l++) expect(bugZoneRows(l)).toBe(bugZoneRows(l, true));
+    for (let l = 45; l <= 100; l++) expect(bugZoneRows(l, false, true)).toBe(bugZoneRows(l, true, true));
   });
 
   it('every level opens with bugs only in its area and never four bugs in a line', () => {
@@ -413,7 +422,9 @@ describe('save and replay', () => {
       for (let level = 1; level <= 100; level++) {
         for (let seed = 1; seed <= 12; seed++) {
           const s = createGame({ ...cfg, seed: seed * 7919 + level, level, colors: 2 + (seed % 4), classicBugZone });
-          expect(s.bugsLeft).toBe(bugCount(level));
+          // Two colors on a packed board can leave a few cells empty rather than open a line of four.
+          if (s.config.colors === 2) expect(s.bugsLeft).toBeGreaterThanOrEqual(bugCount(level) - 4);
+          else expect(s.bugsLeft).toBe(bugCount(level));
           const top = H - bugZoneRows(level, classicBugZone);
           expect(s.board.slice(0, top * W).every(c => c === null || c.t !== 'bug')).toBe(true);
           for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -430,9 +441,20 @@ describe('save and replay', () => {
     }
   });
 
-  it('every bug fits on a crowded level-60 board (84 bugs in 12 rows) without opening matches', () => {
+  it('every bug fits on a packed level-100 board (103 bugs in 13 rows) without opening matches', () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const s = createGame({ ...cfg, seed, level: 60, colors: 2 + (seed % 4) });
+      const colors = 2 + (seed % 4);
+      const s = createGame({ ...cfg, seed, level: 100, colors });
+      // Two colors can now and then leave a few cells empty rather than open a line of four.
+      if (colors > 2) expect(s.bugsLeft).toBe(103); else expect(s.bugsLeft).toBeGreaterThanOrEqual(99);
+      expect(s.board.slice(0, (H - 13) * W).every(c => c === null || c.t !== 'bug')).toBe(true);
+      expect(findMatches(s.board).length).toBe(0);
+    }
+  });
+
+  it('classicBugRamp: every bug fits on a crowded level-60 board (84 bugs in 12 rows) without opening matches', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = createGame({ ...cfg, seed, level: 60, colors: 2 + (seed % 4), classicBugRamp: true });
       expect(s.bugsLeft).toBe(84);
       expect(s.board.slice(0, (H - 12) * W).every(c => c === null || c.t !== 'bug')).toBe(true);
       expect(findMatches(s.board).length).toBe(0);
@@ -440,10 +462,10 @@ describe('save and replay', () => {
   });
 
   it('plays on past the full board: same bug count, pieces fall a little faster', () => {
-    const lFull = createGame({ ...cfg, speed: 0, level: 61 }), l90 = createGame({ ...cfg, speed: 0, level: 90 });
-    expect(l90.config.level).toBe(90);
-    expect(l90.bugsLeft).toBe(lFull.bugsLeft);
-    expect(gravityInterval(l90)).toBeLessThan(gravityInterval(lFull));
+    const l99 = createGame({ ...cfg, speed: 0, level: FULL_BOARD_LEVEL - 1 }), lFull = createGame({ ...cfg, speed: 0, level: FULL_BOARD_LEVEL });
+    expect(lFull.bugsLeft).toBe(MAX_BUGS);
+    expect(bugCount(FULL_BOARD_LEVEL + 30)).toBe(MAX_BUGS);
+    expect(gravityInterval(lFull)).toBeLessThan(gravityInterval(l99));
     expect(createGame({ ...cfg, level: 50000 }).config.level).toBe(MAX_LEVEL);
   });
 
@@ -489,9 +511,50 @@ describe('save and replay', () => {
     g.board[idx(0, 15)] = { t: 'half', c: 0, l: 'R' };
     g.board[idx(1, 15)] = { t: 'half', c: 2, l: 'L' };
     g.bugsLeft = 2;
+    delete g.extraBugs;
     g.piece = { x: 5, y: 2, rot: 1, a: 1, b: 1 };
     return g;
   }
+
+  it('Endless fly-in (config.flyIn): rounds past level 100 keep growing, the extras fly in once 40 are popped', () => {
+    expect([100, 101, 110, 119, 120, 150].map(l => extraBugs(l))).toEqual([0, 1, 10, 19, 20, 20]);
+    expect(extraBugs(110, true)).toBe(0);
+    expect(createGame({ ...cfg, level: 100, flyIn: true }).extraBugs).toBeUndefined(); // never on a plain level
+    // Off (our release): the next Endless round brings all 103 now, nothing later.
+    const off = lastBugsEndless();
+    const offEvents: GameEvent[] = [];
+    step(off, ['softOn']);
+    for (let i = 0; i < 2000 && !offEvents.some(e => e.type === 'arrive'); i++) offEvents.push(...step(off));
+    expect(off.bugsLeft).toBe(MAX_BUGS);
+    expect(off.extraBugs).toBeUndefined();
+    // On: the next round (level 102) brings 103 now and 2 more later.
+    const g = lastBugsEndless();
+    g.config = { ...g.config, flyIn: true };
+    const events: GameEvent[] = [];
+    step(g, ['softOn']);
+    for (let i = 0; i < 2000 && !events.some(e => e.type === 'arrive'); i++) events.push(...step(g));
+    expect(g.bugsLeft).toBe(MAX_BUGS);
+    expect(g.extraBugs).toBe(2);
+    expect(bugsToGo(g)).toBe(105);
+    expect(deserialize(serialize(g)).extraBugs).toBe(2); // a save keeps the bugs still to come
+    // Pretend 39 are popped already: the board's last two bugs stand for the rest. Popping them makes 41.
+    g.board = emptyBoard();
+    g.board[idx(5, 15)] = { t: 'bug', c: 1 };
+    g.board[idx(5, 14)] = { t: 'bug', c: 1 };
+    g.bugsLeft = MAX_BUGS - 39;
+    g.phase = 'falling';
+    g.piece = { x: 5, y: 2, rot: 1, a: 1, b: 1 };
+    const more: GameEvent[] = [];
+    step(g, ['softOn']);
+    for (let i = 0; i < 2000 && !more.some(e => e.type === 'arrive'); i++) more.push(...step(g));
+    const arrive = more.find(e => e.type === 'arrive') as Extract<GameEvent, { type: 'arrive' }>;
+    expect(arrive.cells.length).toBe(2);
+    expect(g.bugsLeft).toBe(MAX_BUGS - 41 + 2);
+    expect(g.extraBugs).toBeUndefined();
+    expect(findMatches(g.board)).toEqual([]);
+  });
+
+
 
   it('Endless: a round cleared with no halves left scores the sweep bonus, just before the next bugs arrive', () => {
     const g = lastBugsEndless();
@@ -571,6 +634,19 @@ describe('save and replay', () => {
     expect(events.some(e => e.type === 'cleanSweep')).toBe(false);
   });
 
+  it('Endless rounds below the full board leave the pieces already there alone', () => {
+    const g = lastBugsEndless();
+    g.config = { ...g.config, endless: true, level: 40 }; // the next round is level 41: 44 bugs
+    const events: GameEvent[] = [];
+    step(g, ['softOn']);
+    for (let i = 0; i < 2000 && !events.some(e => e.type === 'arrive'); i++) events.push(...step(g));
+    const arrive = events.find(e => e.type === 'arrive') as Extract<GameEvent, { type: 'arrive' }>;
+    expect(arrive.cells.length).toBe(bugCount(41));
+    expect(arrive.replaced).toEqual([]);
+    expect(g.board[idx(0, 15)]).toEqual({ t: 'half', c: 0, l: 'R' });
+    expect(findMatches(g.board)).toEqual([]);
+  });
+
   it('Endless is continuous: clearing a round brings the next bugs in around the pieces, never matching', () => {
     const g = lastBugsEndless();
     const events: GameEvent[] = [];
@@ -584,7 +660,9 @@ describe('save and replay', () => {
     expect(arrive.cells.length).toBe(bugCount(FINAL_LEVEL + 2));
     expect(g.bugsLeft).toBe(arrive.cells.length);
     expect(findMatches(g.board)).toEqual([]);
-    expect(g.board[idx(0, 15)]).toEqual({ t: 'half', c: 0, l: 'R' }); // pieces already there stay put
+    // 103 bugs in 104 cells: the round's bugs take over pieces where they must (Mike: Endless runs until you lose).
+    expect(arrive.replaced.length).toBeGreaterThan(0);
+    expect(g.board.slice((H - 13) * W).filter(c => c?.t === 'bug').length).toBe(MAX_BUGS);
     expect(g.phase).toBe('waiting');
     expect(g.phaseTimer).toBeGreaterThanOrEqual(ARRIVE_TICKS - 1);
     for (let i = 0; i < ARRIVE_TICKS + 5 && g.phase !== 'falling'; i++) step(g);
