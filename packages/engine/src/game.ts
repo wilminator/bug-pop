@@ -5,7 +5,7 @@
 // Math.random, so the same config + the same actions always give the same game.
 
 import { BOARD_HEIGHT, BOARD_WIDTH } from './types';
-import { addBugs, bugCount, bugZoneRows, emptyBoard, findMatches, fits, idx, matchLines, pieceCells, placeBugs, removeCells, settleStep } from './board';
+import { addBugs, bugCount, bugZoneRows, EXTRA_AFTER_POPS, extraBugs, MAX_BUGS, emptyBoard, findMatches, fits, idx, matchLines, pieceCells, placeBugs, removeCells, settleStep } from './board';
 import { randInt } from './rng';
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
 import { ACTIONS, POWER_KINDS, SOLO_POWER_KINDS, SAVE_VERSION, type Action, type Attack, type ReceivedAttack, type PowerKind, type PowerState, type GameConfig, type GameEvent, type GameState, type Piece } from './types';
@@ -52,6 +52,9 @@ export const FINAL_LEVEL = 100;
 /** Levels past FINAL_LEVEL are Endless: the board never resets and pieces keep level 100's speed. */
 export const MAX_LEVEL = 9999;
 export const isEndless = (level: number) => level > FINAL_LEVEL;
+/** Bugs still to pop on this level: the ones on the board plus any still to fly in (see extraBugs). */
+export const bugsToGo = (s: GameState) => s.bugsLeft + (s.extraBugs ?? 0);
+
 /** The level being played right now: the starting level plus any Endless rounds cleared. */
 export const currentLevel = (s: GameState) => s.config.level + (s.round ?? 0);
 /** Is this game an Endless run? (config.endless, or an old save that started past level 100) */
@@ -73,6 +76,7 @@ export function normalizeConfig(c: GameConfig): GameConfig {
     ...(c.cleanSweep === false ? { cleanSweep: false } : {}),
     ...(c.classicScoring ? { classicScoring: true } : {}),
     ...(c.classicBugZone ? { classicBugZone: true } : {}),
+    ...(c.classicBugRamp ? { classicBugRamp: true } : {}),
     ...(c.classicLock ? { classicLock: true } : {}),
     ...(c.endless ? { endless: true } : {}),
     ...(c.powerUps ? { powerUps: true } : {}),
@@ -109,7 +113,9 @@ export function createGame(config: GameConfig): GameState {
   };
   if (cfg.versus) s.versus = { lines: 0, waiting: [], received: [], fallTicks: null };
   if (cfg.powerUps) s.power = { meter: cfg.startPower?.meter ?? 0, held: cfg.startPower?.held ?? null, freeze: 0, recent: [], queued: null, blast: false };
-  s.bugsLeft = placeBugs(s.board, s, cfg.level, cfg.colors, cfg.classicBugZone);
+  s.bugsLeft = placeBugs(s.board, s, cfg.level, cfg.colors, cfg.classicBugZone, cfg.classicBugRamp);
+  const extra = extraBugs(cfg.level, cfg.classicBugRamp);
+  if (extra) s.extraBugs = extra;
   s.next = randomPair(s);
   spawn(s, []);
   return s;
@@ -233,6 +239,7 @@ function resolve(s: GameState, events: GameEvent[]) {
     s.phaseTimer = s.chain > 0 ? AFTER_CLEAR_TICKS : LAND_TICKS;
     if (v && v.lines >= 2) events.push({ type: 'attack', attack: { n: Math.min(v.lines, MAX_WAITING), r: attackRate(s) } });
     if (v && v.lines > 0) v.lines = 0;
+    if (s.extraBugs && s.bugsLeft <= MAX_BUGS - EXTRA_AFTER_POPS) bringExtras(s, events);
     if (s.bugsLeft <= 0) {
       if (endlessGame(s)) nextRound(s, events); // Endless: everything has settled, bring in more bugs
       else win(s, events); // the board has settled after the last bug: the level is won
@@ -264,10 +271,22 @@ function nextRound(s: GameState, events: GameEvent[]) {
   checkCleanSweep(s, events); // Endless: the board has settled, so this is the sweep check for the round just cleared
   s.round = (s.round ?? 0) + 1;
   const lvl = currentLevel(s);
-  const { cells, replaced } = addBugs(s.board, s, bugCount(lvl), s.config.colors, bugZoneRows(lvl, s.config.classicBugZone));
+  const { cells, replaced } = addBugs(s.board, s, bugCount(lvl, s.config.classicBugRamp), s.config.colors, bugZoneRows(lvl, s.config.classicBugZone, s.config.classicBugRamp));
   s.bugsLeft = cells.length;
+  const extra = extraBugs(lvl, s.config.classicBugRamp);
+  if (extra) s.extraBugs = extra; else delete s.extraBugs;
   s.phaseTimer = Math.max(s.phaseTimer, ARRIVE_TICKS);
   events.push({ type: 'arrive', cells, replaced, round: s.round });
+}
+
+/** Past the full board: once enough bugs are popped, the level's extra bugs fly in like an Endless round's. */
+function bringExtras(s: GameState, events: GameEvent[]) {
+  const lvl = currentLevel(s);
+  const { cells, replaced } = addBugs(s.board, s, s.extraBugs!, s.config.colors, bugZoneRows(lvl, s.config.classicBugZone, s.config.classicBugRamp));
+  delete s.extraBugs;
+  s.bugsLeft += cells.length;
+  s.phaseTimer = Math.max(s.phaseTimer, ARRIVE_TICKS);
+  events.push({ type: 'arrive', cells, replaced, round: s.round ?? 0 });
 }
 
 /** Clean-sweep bonus before the speed multiplier: a base plus a step per level (Endless counts as level 100). */

@@ -107,7 +107,7 @@ describe('online match', () => {
     expect(a.result).toEqual(b.result);
     matches(a.them, b, 1);
     matches(b.them, a, 0);
-  });
+  }, 30_000); // plays 8 minutes of two hard computers: about 3 s here, over 5 s on GitHub's runners
 
   it('attacks really cross over in a long match', () => {
     const { a, b, run } = pair({ delay: 4, seed: 9, rule: 'last' });

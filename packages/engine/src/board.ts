@@ -156,14 +156,35 @@ export function settleStep(board: Cell[]): boolean {
   return moved;
 }
 
-/** Bugs on level 0, and the most a board ever gets. */
+/** Bugs on level 1, and the most a board ever gets. */
 export const FIRST_BUGS = 4, MAX_BUGS = 84;
-/** 4 more bugs every this many levels, so the board reaches 84 bugs at level 60 (Mike, 2026-11-17). */
+/**
+ * One more bug each level (Jeanne and Mike, 2026-12-11): 4 on level 1, 5 on level 2, and so on,
+ * up to MAX_BUGS at FULL_BOARD_LEVEL (81). 84 bugs fill about 81% of the 13-row bug area, the
+ * fullest board a player can still dig out of; past it the levels only get faster.
+ */
+export const FULL_BOARD_LEVEL = MAX_BUGS - FIRST_BUGS + 1;
+/** The classic ramp: 4 more bugs every this many levels, so 84 bugs by level 60 (Mike, 2026-11-17). */
 export const LEVELS_PER_4_BUGS = 3;
-export const FULL_BOARD_LEVEL = ((MAX_BUGS - FIRST_BUGS) / 4) * LEVELS_PER_4_BUGS;
+export const CLASSIC_FULL_BOARD_LEVEL = ((MAX_BUGS - FIRST_BUGS) / 4) * LEVELS_PER_4_BUGS;
 
-export function bugCount(level: number): number {
-  return Math.min(MAX_BUGS, FIRST_BUGS + 4 * Math.floor(level / LEVELS_PER_4_BUGS));
+export function bugCount(level: number, classic = false): number {
+  if (classic) return Math.min(MAX_BUGS, FIRST_BUGS + 4 * Math.floor(level / LEVELS_PER_4_BUGS));
+  return Math.min(MAX_BUGS, FIRST_BUGS + Math.max(0, level - 1));
+}
+
+/**
+ * Past the full board, levels still get one bug more each, up to MOST_BUGS_LEVEL (Mike, 2026-12-11):
+ * the board opens with MAX_BUGS, and the extra bugs fly in once EXTRA_AFTER_POPS of them are popped,
+ * so the board never holds more than MAX_BUGS at once. Level 82 has 1 extra, level 100 has 19, and
+ * Endless keeps adding them up to 39 at level 120.
+ */
+export const MOST_BUGS_LEVEL = 120, EXTRA_AFTER_POPS = 40;
+
+/** Bugs that fly in mid-level, after the first EXTRA_AFTER_POPS are popped (none with the classic ramp). */
+export function extraBugs(level: number, classic = false): number {
+  if (classic) return 0;
+  return Math.max(0, FIRST_BUGS + Math.min(level, MOST_BUGS_LEVEL) - 1 - MAX_BUGS);
 }
 
 /** The bug area opens to its full 13 rows from this level on; before it, at most 12 (Mike, 2026-11-17). */
@@ -174,8 +195,8 @@ export const TALL_ZONE_LEVEL = 61;
  * bugs get crowded, to keep some wiggle room, but stays at 12 rows or fewer until
  * TALL_ZONE_LEVEL and never goes past 13.
  */
-export function bugZoneRows(level: number, classic = false): number {
-  const n = bugCount(level);
+export function bugZoneRows(level: number, classic = false, classicRamp = false): number {
+  const n = bugCount(level, classicRamp);
   const roomy = n >= 80 ? 13 : n >= 72 ? 12 : n >= 64 ? 11 : 10;
   const normal = level >= TALL_ZONE_LEVEL ? 13 : Math.min(12, roomy);
   if (classic) return normal;
@@ -194,9 +215,9 @@ export const LOW_ZONE_ROWS = 5, LOW_ZONE_END_ROWS = 11, LOW_ZONE_END_LEVEL = 50;
  * Scatter bugs for a level. Colors cycle so they stay balanced, and we avoid
  * placing three of one color in a line so the opening board is fair.
  */
-export function placeBugs(board: Cell[], holder: { rng: number }, level: number, colors: number, classicZone = false): number {
-  const count = bugCount(level);
-  const top = H - bugZoneRows(level, classicZone);
+export function placeBugs(board: Cell[], holder: { rng: number }, level: number, colors: number, classicZone = false, classicRamp = false): number {
+  const count = bugCount(level, classicRamp);
+  const top = H - bugZoneRows(level, classicZone, classicRamp);
   const sameRun = (x: number, y: number, c: Color, dx: number, dy: number) => {
     let n = 0;
     for (let s = 1; s <= 2; s++) {

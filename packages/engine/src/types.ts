@@ -108,6 +108,11 @@ export type GameConfig = {
    */
   classicBugZone?: boolean;
   /**
+   * true: the classic bug ramp, 4 more bugs every 3 levels (84 by level 60). Absent or false:
+   * one more bug each level, 4 on level 1 up to 84 at level 81 (see bugCount).
+   */
+  classicBugRamp?: boolean;
+  /**
    * true: power-ups are on (Freeze, Bomb, Drill; opt-in, Mike 2026-11-19). Absent or false: the
    * engine never touches any power-up code, so vanilla games, saves and replays are unchanged.
    */
@@ -184,6 +189,11 @@ export type GameState = {
    * played is config.level + round. Absent in older saves, which means 0.
    */
   round?: number;
+  /**
+   * Bugs still to fly in on this level or Endless round: they come once the bugs on the board are
+   * down by EXTRA_AFTER_POPS (see extraBugs). Absent in older saves and on most levels, which means none.
+   */
+  extraBugs?: number;
   /** Power-ups (only when config.powerUps is on). */
   power?: PowerState;
   /** Versus play (only when config.versus is on). */
