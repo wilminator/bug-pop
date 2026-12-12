@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BOARD_HEIGHT as H, BOARD_WIDTH as W, AFTER_CLEAR_TICKS, LAND_TICKS, fallSpeed, HELD_EXTRA_ROWS_PER_SECOND, bugCount, bugZoneRows, packLog, unpackLog, addBugs, currentLevel, endlessGame, endlessRound, ARRIVE_TICKS, FULL_BOARD_LEVEL, CLASSIC_FULL_BOARD_LEVEL, extraBugs, bugsToGo, MAX_BUGS, ENDLESS_MAX_BUGS, createGame, FINAL_LEVEL, MAX_LEVEL, isEndless, gravityInterval, softDropInterval, LOCK_TICKS, LOCK_RESETS, lockTicks, deserialize, emptyBoard, findMatches, idx,
+  BOARD_HEIGHT as H, BOARD_WIDTH as W, AFTER_CLEAR_TICKS, LAND_TICKS, fallSpeed, HELD_EXTRA_ROWS_PER_SECOND, bugCount, bugZoneRows, packLog, unpackLog, addBugs, currentLevel, endlessGame, endlessRound, ARRIVE_TICKS, FULL_BOARD_LEVEL, CLASSIC_FULL_BOARD_LEVEL, extraBugs, bugsToGo, MAX_BUGS, createGame, FINAL_LEVEL, MAX_LEVEL, isEndless, gravityInterval, softDropInterval, LOCK_TICKS, LOCK_RESETS, lockTicks, deserialize, emptyBoard, findMatches, idx,
   removeCells, pieceCells, SAVE_VERSION, fits, type Piece, cleanSweepBonus, scoreMultiplier, replay, SLO_MO, serialize, settleStep, step, type Action, type GameEvent, type Cell, type GameState,
 } from '../src';
 
@@ -516,43 +516,44 @@ describe('save and replay', () => {
     return g;
   }
 
-  it('Endless fly-in (config.flyIn): rounds past 84 keep growing, the extras fly in once 40 are popped', () => {
-    expect([81, 82, 100, 119, 120, 150].map(l => extraBugs(l))).toEqual([0, 1, 19, 38, 39, 39]);
-    expect(extraBugs(100, true)).toBe(0);
+  it('Endless fly-in (config.flyIn): rounds past level 100 keep growing, the extras fly in once 40 are popped', () => {
+    expect([100, 101, 110, 119, 120, 150].map(l => extraBugs(l))).toEqual([0, 1, 10, 19, 20, 20]);
+    expect(extraBugs(110, true)).toBe(0);
     expect(createGame({ ...cfg, level: 100, flyIn: true }).extraBugs).toBeUndefined(); // never on a plain level
-    // Off (our release): Endless rounds stop at 84 and nothing flies in.
+    // Off (our release): the next Endless round brings all 103 now, nothing later.
     const off = lastBugsEndless();
     const offEvents: GameEvent[] = [];
     step(off, ['softOn']);
     for (let i = 0; i < 2000 && !offEvents.some(e => e.type === 'arrive'); i++) offEvents.push(...step(off));
-    expect(off.bugsLeft).toBe(ENDLESS_MAX_BUGS);
+    expect(off.bugsLeft).toBe(MAX_BUGS);
     expect(off.extraBugs).toBeUndefined();
-    // On: the next round (level 102) brings 84 now and 21 more later.
+    // On: the next round (level 102) brings 103 now and 2 more later.
     const g = lastBugsEndless();
     g.config = { ...g.config, flyIn: true };
     const events: GameEvent[] = [];
     step(g, ['softOn']);
     for (let i = 0; i < 2000 && !events.some(e => e.type === 'arrive'); i++) events.push(...step(g));
-    expect(g.bugsLeft).toBe(ENDLESS_MAX_BUGS);
-    expect(g.extraBugs).toBe(21);
+    expect(g.bugsLeft).toBe(MAX_BUGS);
+    expect(g.extraBugs).toBe(2);
     expect(bugsToGo(g)).toBe(105);
-    expect(deserialize(serialize(g)).extraBugs).toBe(21); // a save keeps the bugs still to come
+    expect(deserialize(serialize(g)).extraBugs).toBe(2); // a save keeps the bugs still to come
     // Pretend 39 are popped already: the board's last two bugs stand for the rest. Popping them makes 41.
     g.board = emptyBoard();
     g.board[idx(5, 15)] = { t: 'bug', c: 1 };
     g.board[idx(5, 14)] = { t: 'bug', c: 1 };
-    g.bugsLeft = 45;
+    g.bugsLeft = MAX_BUGS - 39;
     g.phase = 'falling';
     g.piece = { x: 5, y: 2, rot: 1, a: 1, b: 1 };
     const more: GameEvent[] = [];
     step(g, ['softOn']);
     for (let i = 0; i < 2000 && !more.some(e => e.type === 'arrive'); i++) more.push(...step(g));
     const arrive = more.find(e => e.type === 'arrive') as Extract<GameEvent, { type: 'arrive' }>;
-    expect(arrive.cells.length).toBe(21);
-    expect(g.bugsLeft).toBe(43 + 21);
+    expect(arrive.cells.length).toBe(2);
+    expect(g.bugsLeft).toBe(MAX_BUGS - 41 + 2);
     expect(g.extraBugs).toBeUndefined();
     expect(findMatches(g.board)).toEqual([]);
   });
+
 
 
   it('Endless: a round cleared with no halves left scores the sweep bonus, just before the next bugs arrive', () => {
@@ -633,6 +634,19 @@ describe('save and replay', () => {
     expect(events.some(e => e.type === 'cleanSweep')).toBe(false);
   });
 
+  it('Endless rounds below the full board leave the pieces already there alone', () => {
+    const g = lastBugsEndless();
+    g.config = { ...g.config, endless: true, level: 40 }; // the next round is level 41: 44 bugs
+    const events: GameEvent[] = [];
+    step(g, ['softOn']);
+    for (let i = 0; i < 2000 && !events.some(e => e.type === 'arrive'); i++) events.push(...step(g));
+    const arrive = events.find(e => e.type === 'arrive') as Extract<GameEvent, { type: 'arrive' }>;
+    expect(arrive.cells.length).toBe(bugCount(41));
+    expect(arrive.replaced).toEqual([]);
+    expect(g.board[idx(0, 15)]).toEqual({ t: 'half', c: 0, l: 'R' });
+    expect(findMatches(g.board)).toEqual([]);
+  });
+
   it('Endless is continuous: clearing a round brings the next bugs in around the pieces, never matching', () => {
     const g = lastBugsEndless();
     const events: GameEvent[] = [];
@@ -643,10 +657,12 @@ describe('save and replay', () => {
     expect(events.some(e => e.type === 'won')).toBe(false);
     expect(g.round).toBe(1);
     expect(currentLevel(g)).toBe(FINAL_LEVEL + 2);
-    expect(arrive.cells.length).toBe(Math.min(ENDLESS_MAX_BUGS, bugCount(FINAL_LEVEL + 2)));
+    expect(arrive.cells.length).toBe(bugCount(FINAL_LEVEL + 2));
     expect(g.bugsLeft).toBe(arrive.cells.length);
     expect(findMatches(g.board)).toEqual([]);
-    expect(g.board[idx(0, 15)]).toEqual({ t: 'half', c: 0, l: 'R' }); // pieces already there stay put
+    // 103 bugs in 104 cells: the round's bugs take over pieces where they must (Mike: Endless runs until you lose).
+    expect(arrive.replaced.length).toBeGreaterThan(0);
+    expect(g.board.slice((H - 13) * W).filter(c => c?.t === 'bug').length).toBe(MAX_BUGS);
     expect(g.phase).toBe('waiting');
     expect(g.phaseTimer).toBeGreaterThanOrEqual(ARRIVE_TICKS - 1);
     for (let i = 0; i < ARRIVE_TICKS + 5 && g.phase !== 'falling'; i++) step(g);

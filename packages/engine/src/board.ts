@@ -169,29 +169,22 @@ export const FULL_BOARD_LEVEL = MAX_BUGS - FIRST_BUGS + 1;
 export const LEVELS_PER_4_BUGS = 3, CLASSIC_MAX_BUGS = 84;
 export const CLASSIC_FULL_BOARD_LEVEL = ((CLASSIC_MAX_BUGS - FIRST_BUGS) / 4) * LEVELS_PER_4_BUGS;
 
-/**
- * Endless rounds arrive around the pieces already on the board, so they stop at the classic 84:
- * 103 would leave no room and take over nearly every piece.
- */
-export const ENDLESS_MAX_BUGS = CLASSIC_MAX_BUGS;
-
 export function bugCount(level: number, classic = false): number {
   if (classic) return Math.min(CLASSIC_MAX_BUGS, FIRST_BUGS + 4 * Math.floor(level / LEVELS_PER_4_BUGS));
   return Math.min(MAX_BUGS, FIRST_BUGS + Math.max(0, level - 1));
 }
 
 /**
- * Endless fly-in (config.flyIn, Mike 2026-12-11; off in our release): each Endless round still gets
- * one bug more per level past ENDLESS_MAX_BUGS, up to MOST_BUGS_LEVEL. The round's first 84 arrive as
- * usual, and the extras fly in once EXTRA_AFTER_POPS are popped, so the board never holds more than
- * 84 Endless bugs at once: 1 extra at level 82, 19 at level 100, up to 39 at level 120.
+ * Endless fly-in (config.flyIn, Mike 2026-12-11; off in our release): each Endless round past level
+ * 100 still gets one bug more per level, up to MOST_BUGS_LEVEL. The round's first MAX_BUGS arrive as
+ * usual, and the extras fly in once EXTRA_AFTER_POPS are popped: 1 extra at level 101, up to 20 at 120.
  */
 export const MOST_BUGS_LEVEL = 120, EXTRA_AFTER_POPS = 40;
 
 /** Extra Endless bugs that fly in mid-round with config.flyIn (none with the classic ramp). */
 export function extraBugs(level: number, classic = false): number {
   if (classic) return 0;
-  return Math.max(0, FIRST_BUGS + Math.min(level, MOST_BUGS_LEVEL) - 1 - ENDLESS_MAX_BUGS);
+  return Math.max(0, FIRST_BUGS + Math.min(level, MOST_BUGS_LEVEL) - 1 - MAX_BUGS);
 }
 
 /** The bug area opens to its full 13 rows from this level on; before it, at most 12 (Mike, 2026-11-17). */

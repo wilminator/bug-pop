@@ -113,8 +113,8 @@ export type GameConfig = {
    */
   classicBugRamp?: boolean;
   /**
-   * true: Endless rounds past 84 bugs keep adding one a level (up to level 120); the extras fly in
-   * once 40 are popped (see extraBugs). Absent or false (our release): Endless rounds stop at 84.
+   * true: Endless rounds past level 100 keep adding one bug a level (up to level 120); the extras fly
+   * in once 40 are popped (see extraBugs). Absent or false (our release): Endless rounds hold at 103.
    */
   flyIn?: boolean;
   /**
