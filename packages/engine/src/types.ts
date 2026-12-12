@@ -113,6 +113,11 @@ export type GameConfig = {
    */
   classicBugRamp?: boolean;
   /**
+   * true: Endless rounds past 84 bugs keep adding one a level (up to level 120); the extras fly in
+   * once 40 are popped (see extraBugs). Absent or false (our release): Endless rounds stop at 84.
+   */
+  flyIn?: boolean;
+  /**
    * true: power-ups are on (Freeze, Bomb, Drill; opt-in, Mike 2026-11-19). Absent or false: the
    * engine never touches any power-up code, so vanilla games, saves and replays are unchanged.
    */
@@ -190,7 +195,7 @@ export type GameState = {
    */
   round?: number;
   /**
-   * Bugs still to fly in on this level or Endless round: they come once the bugs on the board are
+   * Bugs still to fly in on this Endless round (config.flyIn): they come once the bugs on the board are
    * down by EXTRA_AFTER_POPS (see extraBugs). Absent in older saves and on most levels, which means none.
    */
   extraBugs?: number;
