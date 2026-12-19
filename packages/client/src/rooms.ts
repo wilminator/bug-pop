@@ -9,7 +9,7 @@
 // and rebuilds the rest (packages/protocol table.ts and room.ts).
 
 import { TICKS_PER_SECOND, type Speed } from '@bug-pop/engine';
-import { MAX_PER_DEVICE, ROOM_VERSION, RoomSession, parseRoomServer, type GameRules, type RoomGame, type RoomPerson, type RoomState, type TourRules } from '@bug-pop/protocol';
+import { GUEST_NAMES, MAX_PER_DEVICE, ROOM_VERSION, RoomSession, parseRoomServer, type GameRules, type RoomGame, type RoomPerson, type RoomState, type TourRules } from '@bug-pop/protocol';
 import qrcode from 'qrcode-generator';
 import type { AudioManager } from './audio';
 import { friendButtons, type Friends } from './friends';
@@ -34,7 +34,27 @@ const TARGET_TEXT = { leader: 'attacks go to the leader', random: 'attacks go to
 const rulesText = (r: GameRules, seats: number) => [RULE_TEXT[r.rule], `${r.colors} colors`, seats > 2 ? TARGET_TEXT[r.target] : ''].filter(Boolean).join(', ');
 const tourText = (r: TourRules) => [TOUR_TEXT[r.kind], `${r.colors} colors`, r.levels === 'same' ? `everyone at level ${r.level}` : 'players choose level and speed'].join(', ');
 
-export type RoomJoin = { room: string; level: number; speed: Speed; power: boolean };
+/**
+ * `guest`: this device is signed out, so it joins as guests (Mike, 2026-12-18), with this preset
+ * name for its first person. Only signed-in players can make a room.
+ */
+export type RoomJoin = { room: string; level: number; speed: Speed; power: boolean; guest?: string };
+
+/**
+ * A signed-out device's key for this visit, so a dropped connection gets back to its seats. Kept in
+ * memory only: a reload makes a new one, and nothing about a guest is kept.
+ */
+const guestKey = (() => {
+  const b = new Uint8Array(18);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+})();
+
+/** Fill a select with the preset guest names (GUEST_NAMES), keeping its choice. */
+export function guestNameOptions(sel: HTMLSelectElement, pick?: string) {
+  if (!sel.options.length) for (const n of GUEST_NAMES) sel.append(new Option(n, n));
+  if (pick && GUEST_NAMES.includes(pick)) sel.value = pick;
+}
 export type RoomDeps = {
   url: string;
   audio: AudioManager;
@@ -87,12 +107,12 @@ export class RoomScreen {
     $('roomStart').addEventListener('click', () => { deps.audio.play('select'); this.make(); });
     $('roomAddForm').addEventListener('submit', e => {
       e.preventDefault();
-      const input = $<HTMLInputElement>('roomAddName'), name = input.value.trim();
+      const name = $<HTMLSelectElement>('roomAddName').value;
       if (!name || !this.session) return;
       deps.audio.play('select');
       this.session.addPerson(name);
-      input.value = '';
     });
+    guestNameOptions($<HTMLSelectElement>('roomAddName'));
     const rules = $<HTMLFormElement>('roomRules');
     rules.addEventListener('change', () => { if (this.session?.state) this.fillForm(this.session.state); });
     $<HTMLInputElement>('rrLevel').addEventListener('input', () => { $<HTMLOutputElement>('rrLevelOut').value = $<HTMLInputElement>('rrLevel').value; });
@@ -158,9 +178,11 @@ export class RoomScreen {
     const ws = new WebSocket(url);
     this.ws = ws;
     const j = this.join!;
-    // People already added on this device come back with it.
-    const people = this.session?.mine.slice(1).map(p => p.name) ?? [];
-    ws.addEventListener('open', () => ws.send(JSON.stringify({ t: 'hello', v: ROOM_VERSION, level: j.level, speed: j.speed, room, ...(j.power ? { power: true } : {}), ...(people.length ? { people } : {}) })));
+    // People already added on this device come back with it. A guest device has no signed-in
+    // player: all its people are guests, starting with the name picked on the join card.
+    const mine = this.session?.mine.map(p => p.name) ?? [];
+    const people = j.guest ? (mine.length ? mine : [j.guest]) : mine.slice(1);
+    ws.addEventListener('open', () => ws.send(JSON.stringify({ t: 'hello', v: ROOM_VERSION, level: j.level, speed: j.speed, room, ...(j.power ? { power: true } : {}), ...(people.length ? { people } : {}), ...(j.guest ? { guest: guestKey } : {}) })));
     ws.addEventListener('message', e => {
       if (this.ws !== ws) return;
       const m = parseRoomServer(String(e.data));
@@ -173,7 +195,7 @@ export class RoomScreen {
       this.ws = null;
       // Refused for an old version (4004): fetch the new one; the page comes back to this room.
       if (e.code === 4004) { this.note('Getting the new version of Bug Pop...'); return this.deps.outdated(); }
-      // This account was deleted or unlinked (4008): out of the room for good, no reconnecting.
+      // This account was deleted, unlinked or suspended (4008): out of the room for good, no reconnecting.
       if (e.code === 4008) return this.fail(this.session?.error ?? 'This account is gone, so you are out of the room.');
       const code = this.session?.state?.code;
       // The server is restarting (4007): the room is saved, so keep trying until it's back (Mike,

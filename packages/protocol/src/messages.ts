@@ -50,7 +50,27 @@ export const COUNTDOWN_MS = 3000;
  * `room: 'new'` opens a room and the relay answers with its code; a 4-letter code joins that room.
  * (The reference relay has quick match only and refuses rooms.)
  */
-export type Hello = { t: 'hello'; v: number; level: number; speed: Speed; room?: string; power?: boolean; people?: string[] };
+export type Hello = { t: 'hello'; v: number; level: number; speed: Speed; room?: string; power?: boolean; people?: string[]; guest?: string };
+
+/**
+ * Names for guests in online rooms (Mike, 2026-12-19). Nobody types a name for anyone but
+ * themselves: every guest, on a signed-out device or added on a signed-in one, picks one of these,
+ * so a child never types a name and no guest name needs the offensive-name check. The server adds
+ * " 2", " 3", ... when two people in a room pick the same one.
+ */
+export const GUEST_NAMES: readonly string[] = [
+  'Ladybug', 'Firefly', 'Bumblebee', 'Cricket', 'Beetle', 'Dragonfly', 'Butterfly', 'Grasshopper',
+  'Caterpillar', 'Glowworm', 'Katydid', 'Mantis', 'Moth', 'Snail', 'Ant', 'Weevil',
+];
+/** A preset name, or one the server numbered (e.g. "Firefly 2"), which a device sends back on reconnecting. */
+export const isGuestName = (x: unknown): x is string => typeof x === 'string' && GUEST_NAMES.includes(guestBase(x)) && /^\D+( ([2-9]|[1-3]\d))?$/.test(x);
+/** The preset name without the server's number ("Firefly 2" -> "Firefly"). */
+export const guestBase = (x: string) => x.replace(/ \d+$/, '');
+/**
+ * A signed-out device's own random key (Mike, 2026-12-18: signed-out players join rooms as guests).
+ * Made fresh by the game in memory, never saved, so a dropped connection can come back to its seats.
+ */
+export const isGuestKey = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{16,40}$/.test(x);
 /**
  * My choices on the match settings card, sent whenever one changes: my level and speed, whether I
  * want power-ups (they're on only if both players want them, Mike 2026-11-22), and Ready.
@@ -156,10 +176,15 @@ export function parseClient(raw: string): ClientMsg | null {
       if (!int(m.v, 0, 1000) || !int(m.level, 1, 100) || !speed(m.speed)) return null;
       if (m.power !== undefined && typeof m.power !== 'boolean') return null;
       const hello: Hello = { t: 'hello', v: m.v, level: m.level, speed: m.speed, ...(m.power ? { power: true } : {}) };
-      // Protocol 5 rooms: up to 3 more people playing on this device, by the names typed on it.
+      // Rooms: guests playing on this device, by preset names (GUEST_NAMES). A signed-in device
+      // brings up to 3 besides its player; a signed-out one (with `guest`, its key) up to 4.
       if (m.people !== undefined) {
-        if (!Array.isArray(m.people) || m.people.length > MAX_PER_DEVICE - 1 || !m.people.every(n => typeof n === 'string' && n.trim())) return null;
-        hello.people = (m.people as string[]).map(n => n.trim().slice(0, 40));
+        if (!Array.isArray(m.people) || m.people.length > MAX_PER_DEVICE || !m.people.every(isGuestName)) return null;
+        hello.people = [...(m.people as string[])];
+      }
+      if (m.guest !== undefined) {
+        if (!isGuestKey(m.guest) || !hello.people?.length) return null;
+        hello.guest = m.guest;
       }
       if (m.room === undefined) return hello;
       return typeof m.room === 'string' && ROOM_CODE.test(m.room) ? { ...hello, room: m.room } : null;
@@ -363,7 +388,7 @@ export function parseTableStart(raw: string): TableStart | null {
 // Every device can watch any game: it rebuilds every board from the moves, like the players do.
 
 /** Rooms speak protocol 7 (the 1 against 1 relay stays on PROTOCOL_VERSION until it moves to tables). */
-export const ROOM_VERSION = 10; // 9: GAME_RULES 2 (lock grace), 10: GAME_RULES 3 (one bug a level): old and new builds would play the same moves differently
+export const ROOM_VERSION = 11; // 9: GAME_RULES 2 (lock grace), 10: GAME_RULES 3 (one bug a level): old and new builds would play the same moves differently. 11: guests and preset names
 /**
  * The game's rules as the engine plays them. Bump it whenever the engine plays the same moves
  * differently (test/rules.test.ts fails and says so): a round saved before a server restart is then
@@ -387,7 +412,7 @@ export type TourRules = { kind: TourKind; rule: 'race' | 'last'; colors: number;
 export const DEFAULT_TOUR_RULES: TourRules = { kind: 'single', rule: 'race', colors: 3, levels: 'choose', level: 5, speed: 1 };
 
 // Client to server, in a room. People are named by `pid`, which the server hands out.
-/** Add someone else on this device (a name typed on it), or take them out of the room. */
+/** Add someone else on this device (a preset name from GUEST_NAMES), or take them out of the room. */
 export type AddPerson = { t: 'radd'; name: string };
 export type DropPerson = { t: 'rdel'; pid: string };
 /** `by` makes a game of `size` seats with these rules (the other seats start as computers). */
@@ -495,7 +520,7 @@ const gameOrTour = (x: unknown): x is number | null => x === null || gameNo(x);
 export function parseRoomClient(raw: string): RoomClientMsg | null {
   const m = obj(raw);
   switch (m?.t) {
-    case 'radd': { const n = name40(m.name); return n ? { t: 'radd', name: n } : null; }
+    case 'radd': return isGuestName(m.name) ? { t: 'radd', name: m.name } : null;
     case 'rdel': return pid(m.pid) ? { t: 'rdel', pid: m.pid } : null;
     case 'rnew': { const rules = parseGameRules(m.rules); return rules && pid(m.by) && int(m.size, 2, MAX_SEATS) ? { t: 'rnew', by: m.by, size: m.size, rules } : null; }
     case 'rtnew': { const rules = parseTourRules(m.rules); return rules && pid(m.by) ? { t: 'rtnew', by: m.by, rules } : null; }

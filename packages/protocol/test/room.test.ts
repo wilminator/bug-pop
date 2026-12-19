@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_RULES, DEFAULT_TOUR_RULES, RoomSession, parseClient, parseRoomClient, parseRoomServer, type RoomClientMsg, type RoomState } from '../src';
+import { DEFAULT_GAME_RULES, isGuestName, DEFAULT_TOUR_RULES, RoomSession, parseClient, parseRoomClient, parseRoomServer, type RoomClientMsg, type RoomState } from '../src';
 
 const state: RoomState = {
   t: 'rstate', code: 'ABCD',
@@ -26,8 +26,18 @@ describe('room messages', () => {
     expect(parseRoomClient(JSON.stringify({ t: 'g', g: 1, m: { t: 'tin', s: 0, k: 3, a: [1] } }))).toEqual({ t: 'g', g: 1, m: { t: 'tin', s: 0, k: 3, a: [1] } });
     expect(parseRoomClient(JSON.stringify({ t: 'g', g: 1, m: { t: 'flag', why: 'x' } }))).toEqual({ t: 'g', g: 1, m: { t: 'flag', why: 'x' } });
     expect(parseRoomClient(JSON.stringify({ t: 'radd', name: '  ' }))).toBeNull();
-    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['Jeanne'] }))).toMatchObject({ people: ['Jeanne'] });
-    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['a', 'b', 'c', 'd'] }))).toBeNull();
+    // Guests use preset names only (Mike, 2026-12-19): nobody types a name for someone else.
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['Ladybug'] }))).toMatchObject({ people: ['Ladybug'] });
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['Jeanne'] }))).toBeNull();
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['Ant', 'Ant', 'Moth', 'Snail', 'Beetle'] }))).toBeNull();
+    expect(isGuestName('Firefly 2')).toBe(true);
+    expect(isGuestName('Firefly 0')).toBe(false);
+    expect(isGuestName('Fire 2')).toBe(false);
+    // A signed-out device: its random key and up to 4 guests.
+    const key = 'k'.repeat(20);
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'ABCD', guest: key, people: ['Ant', 'Ant', 'Moth', 'Snail'] }))).toMatchObject({ guest: key });
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'ABCD', guest: key }))).toBeNull();
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'ABCD', guest: 'short', people: ['Ant'] }))).toBeNull();
   });
 
   it('a session builds its tables from the start, or catches up from the record', () => {

@@ -221,7 +221,7 @@
         <div id="vsOnline" class="card vs-setup" hidden>
           <!-- Signed out: online play needs an account, so the only button is Sign in (src/main.ts). -->
           <div id="vsOnlineSignedOut" hidden>
-            <p class="fine">Online play needs you to be signed in. Your single player game stays right where it is.</p>
+            <p class="fine" id="vsSignedOutText">Online play needs you to be signed in. Your single player game stays right where it is.</p>
             <button id="vsOnlineSignIn" class="primary">Sign in to play online</button>
           </div>
           <div id="vsOnlinePlay">
@@ -240,6 +240,9 @@
           </div>
           <div id="vsRoomPart" hidden>
           <label>Room code <input id="vsCode" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD" /></label>
+          <!-- Signed out: join as a guest with a preset name (Mike, 2026-12-18; src/main.ts). -->
+          <label id="vsGuestRow" hidden>Your name <select id="vsGuestName"></select></label>
+          <p id="vsGuestNote" class="fine" hidden>You're joining as a guest. Nothing about you is kept after you leave the room.</p>
           <button id="vsJoin" class="primary">Join the room</button>
           <button id="vsScan">Scan a room QR code</button>
           </div>
@@ -295,7 +298,8 @@
           <h2>People</h2>
           <ul id="roomPeople" class="room-people"></ul>
           <form id="roomAddForm" class="room-row">
-            <label>Someone else on this device <input id="roomAddName" maxlength="40" autocomplete="off" placeholder="Their name" /></label>
+            <!-- Preset names only (Mike, 2026-12-19): nobody types a name for someone else. -->
+            <label>Someone else on this device <select id="roomAddName"></select></label>
             <button>Add</button>
           </form>
         </div>
