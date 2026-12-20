@@ -16,7 +16,7 @@ import { adoptSave, clearGame, loadGame, loadRecord, loadSettings, saveOwner, sa
 import { Coach, createTutorialGame, markTutorialSeen, tutorialSeen, type Device } from './tutorial';
 import { scanRoom } from './scan';
 import { Versus, initSetupForm, lastHumansOnly, lastOnline, readSetup, refreshSetupForm, rememberHumansOnly, rememberOnline, type ResultPerson } from './versus';
-import { RoomScreen } from './rooms';
+import { RoomScreen, guestNameOptions } from './rooms';
 import { Friends, friendButtons, type FriendRow } from './friends';
 import qrcode from 'qrcode-generator';
 import { applySynced, httpSync, noSync, pickSynced, syncedDiffer, type Sync } from './sync';
@@ -277,8 +277,10 @@ async function main() {
   // Ads show on the title page and on Choose a game only, never elsewhere, and only if this player may see them.
   const refreshAds = () => {
     const want = wantsAds(!!cfg.ads, account), personalized = personalizedAds(account);
-    void setAdSlot($('adSlot'), cfg.ads, want && mode === 'title', personalized);
-    void setAdSlot($('menuAdSlot'), cfg.ads, want && mode === 'menu', personalized);
+    // Anyone not signed in gets kid treatment: child-tagged, contextual ads (Mike, 2026-12-18).
+    const child = account.kind !== 'signedIn';
+    void setAdSlot($('adSlot'), cfg.ads, want && mode === 'title', personalized, child);
+    void setAdSlot($('menuAdSlot'), cfg.ads, want && mode === 'menu', personalized, child);
   };
   let versus: Versus | null = null; // made once the screens exist (below)
   let rooms: RoomScreen | null = null;
@@ -915,7 +917,21 @@ async function main() {
     $('vsNewPart').hidden = t !== 'new';
     $('vsRoomPart').hidden = t !== 'room';
     if (t !== 'room' && t !== 'new') $('vsRoomNote').hidden = true;
+    gateOnline();
   };
+  /**
+   * Signed out is kid treatment (Mike, 2026-12-18): New room and Join room work as a guest with a
+   * preset name (Mike, 2026-12-20); Quick play needs a sign-in (accounts are 13 and up).
+   */
+  function gateOnline() {
+    const out = account.kind === 'signedOut', guest = out && (tab === 'room' || tab === 'new');
+    $('vsOnlineSignedOut').hidden = !out || guest;
+    $('vsOnlinePlay').hidden = out && !guest;
+    $('vsGuestRow').hidden = !guest;
+    $('vsGuestNote').hidden = !guest;
+    $('vsSignedOutText').textContent = 'Quick play needs you to be signed in (13 and up). Rooms work without signing in. Your single player game stays right where it is.';
+  }
+  guestNameOptions($<HTMLSelectElement>('vsGuestName'));
   const openMulti = (t: typeof tab) => {
     audio.play('select');
     refreshSetupForm();
@@ -947,7 +963,8 @@ async function main() {
       // Joining waits on the New room or Join room card (a room link may arrive from anywhere).
       pickTab(room === 'new' ? 'new' : 'room');
       show('versusSetup');
-      rooms.start({ room, level: me.level, speed: me.speed, power: lastOnline(settings.speed).power });
+      const guest = account.kind === 'signedOut' ? { guest: $<HTMLSelectElement>('vsGuestName').value } : {};
+      rooms.start({ room, level: me.level, speed: me.speed, power: lastOnline(settings.speed).power, ...guest });
       return;
     }
     show('versus');
@@ -1037,9 +1054,8 @@ async function main() {
       const badge = supporterBadge(account.me);
       $('whoBadge').hidden = !badge;
     }
-    // Online play is for signed-in players: signed out, the Online card offers Sign in instead.
-    $('vsOnlineSignedOut').hidden = account.kind !== 'signedOut';
-    $('vsOnlinePlay').hidden = account.kind === 'signedOut';
+    // Signed out: Join room as a guest; Quick play and New room offer Sign in instead.
+    gateOnline();
     refreshAds();
   };
   showAccount();
@@ -1434,10 +1450,10 @@ async function main() {
   if (cloud.signedIn) void syncFromAccount(); // in the background: play never waits on it
   mode = 'menu';
   // A friend's join link (?room=ABCD, from the room card's QR code or Share): straight into their
-  // room. Signed out, sign in first and come back to the same link. Any single-player game stays saved.
+  // room. Signed out, the Join room card opens with the code filled in, to join as a guest with a
+  // preset name (Mike, 2026-12-18). Any single-player game stays saved.
   const roomLink = new URLSearchParams(location.search).get('room')?.toUpperCase() ?? '';
   const joinRoom = /^[A-Z]{4}$/.test(roomLink) && !!versus?.canPlayOnline && account.kind !== 'off';
-  if (joinRoom && account.kind === 'signedOut') { location.assign(loginUrl(cfg.api!, location.pathname + location.search)); return; }
   // A friend link (?friend=CODE, from someone's Friends screen): add them, then carry on as usual.
   const friendCode = new URLSearchParams(location.search).get('friend') ?? '';
   if (friends && /^[A-Za-z0-9_-]{8,40}$/.test(friendCode) && account.kind !== 'off') {
@@ -1457,7 +1473,12 @@ async function main() {
   const playTab = new URLSearchParams(location.search).get('play');
   const backToOnline = (playTab === 'quick' || playTab === 'new' || playTab === 'room' || playTab === 'online') && !!versus?.canPlayOnline;
   if (roomLink || backToOnline) history.replaceState(null, '', location.pathname + location.hash);
-  if (joinRoom) {
+  if (joinRoom && account.kind === 'signedOut') {
+    refreshSetupForm();
+    pickTab('room');
+    $<HTMLInputElement>('vsCode').value = roomLink;
+    show('versusSetup');
+  } else if (joinRoom) {
     goOnline(roomLink);
   } else if (backToOnline) {
     refreshSetupForm();

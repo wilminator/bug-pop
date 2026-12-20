@@ -89,6 +89,8 @@ export class RoomSession {
   giveUp(pid: string) { this.send({ t: 'rfree', pid }); }
   takeSeat(pid: string, g: number, s: number) { this.send({ t: 'rtake', pid, g, s }); }
   view(g: number | null) { this.send({ t: 'rview', g }); }
+  /** A fresh join code for the room (the old one stops working). */
+  newCode() { this.send({ t: 'rcode' }); }
   startTour(by: string) { this.send({ t: 'rtour', by }); }
   /** Ready (or not) to carry on a round paused for a restart. */
   ready(g: number, pid: string, ready: boolean) { this.send({ t: 'gready', g, pid, ready }); }

@@ -9,7 +9,7 @@
 // and rebuilds the rest (packages/protocol table.ts and room.ts).
 
 import { TICKS_PER_SECOND, type Speed } from '@bug-pop/engine';
-import { MAX_PER_DEVICE, ROOM_VERSION, RoomSession, parseRoomServer, type GameRules, type RoomGame, type RoomPerson, type RoomState, type TourRules } from '@bug-pop/protocol';
+import { GUEST_NAMES, MAX_PER_DEVICE, ROOM_VERSION, RoomSession, parseRoomServer, type GameRules, type RoomGame, type RoomPerson, type RoomState, type TourRules } from '@bug-pop/protocol';
 import qrcode from 'qrcode-generator';
 import type { AudioManager } from './audio';
 import { friendButtons, type Friends } from './friends';
@@ -34,7 +34,27 @@ const TARGET_TEXT = { leader: 'attacks go to the leader', random: 'attacks go to
 const rulesText = (r: GameRules, seats: number) => [RULE_TEXT[r.rule], `${r.colors} colors`, seats > 2 ? TARGET_TEXT[r.target] : ''].filter(Boolean).join(', ');
 const tourText = (r: TourRules) => [TOUR_TEXT[r.kind], `${r.colors} colors`, r.levels === 'same' ? `everyone at level ${r.level}` : 'players choose level and speed'].join(', ');
 
-export type RoomJoin = { room: string; level: number; speed: Speed; power: boolean };
+/**
+ * `guest`: this device is signed out, so it joins as guests (Mike, 2026-12-18), with this preset
+ * name for its first person. Only signed-in players can make a room.
+ */
+export type RoomJoin = { room: string; level: number; speed: Speed; power: boolean; guest?: string };
+
+/**
+ * A signed-out device's key for this visit, so a dropped connection gets back to its seats. Kept in
+ * memory only: a reload makes a new one, and nothing about a guest is kept.
+ */
+const guestKey = (() => {
+  const b = new Uint8Array(18);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+})();
+
+/** Fill a select with the preset guest names (GUEST_NAMES), keeping its choice. */
+export function guestNameOptions(sel: HTMLSelectElement, pick?: string) {
+  if (!sel.options.length) for (const n of GUEST_NAMES) sel.append(new Option(n, n));
+  if (pick && GUEST_NAMES.includes(pick)) sel.value = pick;
+}
 export type RoomDeps = {
   url: string;
   audio: AudioManager;
@@ -84,15 +104,16 @@ export class RoomScreen {
     deps.friends?.listen(() => { if (this.session?.state && this.entered) this.render(this.session.state); });
     $('roomLeave').addEventListener('click', () => { deps.audio.play('select'); this.leave(); });
     $('roomShareBtn').addEventListener('click', () => void this.share());
+    $('roomNewCode').addEventListener('click', () => { deps.audio.play('select'); this.session?.newCode(); });
     $('roomStart').addEventListener('click', () => { deps.audio.play('select'); this.make(); });
     $('roomAddForm').addEventListener('submit', e => {
       e.preventDefault();
-      const input = $<HTMLInputElement>('roomAddName'), name = input.value.trim();
+      const name = $<HTMLSelectElement>('roomAddName').value;
       if (!name || !this.session) return;
       deps.audio.play('select');
       this.session.addPerson(name);
-      input.value = '';
     });
+    guestNameOptions($<HTMLSelectElement>('roomAddName'));
     const rules = $<HTMLFormElement>('roomRules');
     rules.addEventListener('change', () => { if (this.session?.state) this.fillForm(this.session.state); });
     $<HTMLInputElement>('rrLevel').addEventListener('input', () => { $<HTMLOutputElement>('rrLevelOut').value = $<HTMLInputElement>('rrLevel').value; });
@@ -158,9 +179,11 @@ export class RoomScreen {
     const ws = new WebSocket(url);
     this.ws = ws;
     const j = this.join!;
-    // People already added on this device come back with it.
-    const people = this.session?.mine.slice(1).map(p => p.name) ?? [];
-    ws.addEventListener('open', () => ws.send(JSON.stringify({ t: 'hello', v: ROOM_VERSION, level: j.level, speed: j.speed, room, ...(j.power ? { power: true } : {}), ...(people.length ? { people } : {}) })));
+    // People already added on this device come back with it. A guest device has no signed-in
+    // player: all its people are guests, starting with the name picked on the join card.
+    const mine = this.session?.mine.map(p => p.name) ?? [];
+    const people = j.guest ? (mine.length ? mine : [j.guest]) : mine.slice(1);
+    ws.addEventListener('open', () => ws.send(JSON.stringify({ t: 'hello', v: ROOM_VERSION, level: j.level, speed: j.speed, room, ...(j.power ? { power: true } : {}), ...(people.length ? { people } : {}), ...(j.guest ? { guest: guestKey } : {}) })));
     ws.addEventListener('message', e => {
       if (this.ws !== ws) return;
       const m = parseRoomServer(String(e.data));
@@ -173,7 +196,7 @@ export class RoomScreen {
       this.ws = null;
       // Refused for an old version (4004): fetch the new one; the page comes back to this room.
       if (e.code === 4004) { this.note('Getting the new version of Bug Pop...'); return this.deps.outdated(); }
-      // This account was deleted or unlinked (4008): out of the room for good, no reconnecting.
+      // This account was deleted, unlinked or suspended (4008): out of the room for good, no reconnecting.
       if (e.code === 4008) return this.fail(this.session?.error ?? 'This account is gone, so you are out of the room.');
       const code = this.session?.state?.code;
       // The server is restarting (4007): the room is saved, so keep trying until it's back (Mike,
@@ -226,6 +249,7 @@ export class RoomScreen {
     const s = this.session;
     if (!s) return;
     const now = performance.now();
+    if (this.entered && this.joinUntil) this.showCodeTime();
     for (const [g, t] of s.tables) {
       if (s.ended.has(g) || t.result || t.flagged) continue;
       let t0 = this.t0.get(g) ?? now;
@@ -288,9 +312,11 @@ export class RoomScreen {
   private render(st: RoomState) {
     const s = this.session!;
     const mine = this.mine();
-    $('roomTitle').textContent = `Room ${st.code}`;
-    $('roomCodeText').textContent = st.code;
-    this.drawQr(st.code);
+    // st.code is the room's own id (kept to come back, never shown); st.join is the code to share.
+    $('roomTitle').textContent = st.join ? `Room ${st.join.code}` : 'Room';
+    this.joinUntil = st.join ? performance.now() + st.join.left : 0;
+    if (st.join) { $('roomCodeText').textContent = st.join.code; this.drawQr(st.join.code); }
+    this.showCodeTime();
     $('roomStatus').textContent = 'Make a game, join one, or watch. Anyone in a game can invite the others.';
     const name = (pid: string | null) => st.people.find(p => p.pid === pid)?.name ?? 'Someone';
     const t = st.tour;
@@ -545,6 +571,24 @@ export class RoomScreen {
     s.view(g);
   }
 
+  /** When the join code stops working, by performance.now() (0: there is none). */
+  private joinUntil = 0;
+
+  /** "Works for 1:45", or the code has run out (then the QR and link go too). Called every tick. */
+  private showCodeTime() {
+    const left = this.joinUntil - performance.now();
+    const live = left > 0;
+    $('roomCodeLive').hidden = !live;
+    $('roomQr').hidden = !live;
+    $('roomShareBtn').hidden = !live;
+    $('roomCodeGone').hidden = live;
+    if (!live) { this.qrFor = ''; return; }
+    const s = Math.ceil(left / 1000);
+    const text = `It works for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} more.`;
+    const el = $('roomCodeLeft');
+    if (el.textContent !== text) el.textContent = text;
+  }
+
   private qrFor = '';
   private link(code: string) {
     const url = new URL(location.pathname, location.origin);
@@ -562,8 +606,8 @@ export class RoomScreen {
   }
 
   private async share() {
-    const code = this.session?.state?.code;
-    if (!code) return;
+    const code = this.session?.state?.join?.code;
+    if (!code || this.joinUntil <= performance.now()) return;
     this.deps.audio.play('select');
     const link = this.link(code), btn = $<HTMLButtonElement>('roomShareBtn');
     try {

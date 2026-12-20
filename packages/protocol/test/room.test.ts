@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GAME_RULES, DEFAULT_TOUR_RULES, RoomSession, parseClient, parseRoomClient, parseRoomServer, type RoomClientMsg, type RoomState } from '../src';
+import { DEFAULT_GAME_RULES, isGuestName, DEFAULT_TOUR_RULES, RoomSession, parseClient, parseRoomClient, parseRoomServer, type RoomClientMsg, type RoomState } from '../src';
 
 const state: RoomState = {
-  t: 'rstate', code: 'ABCD',
+  t: 'rstate', code: 'ABCDEFGHJKLM', join: { code: 'ABCD', left: 60_000 },
   people: [{ pid: 'p1', name: 'Mike', mine: true, watch: false, here: true, game: 1, invites: [] }, { pid: 'p2', name: 'Jeanne', mine: false, watch: false, here: true, game: 1, invites: [{ g: null, from: 'Mike' }] }],
   games: [{ g: 1, seats: [{ name: 'Mike', pid: 'p1' }, { name: 'Jeanne', pid: 'p2' }, { name: 'Computer', cpu: 'medium' }], round: 1, wins: [0, 0, 0], phase: 'lobby', tour: false, rules: { ...DEFAULT_GAME_RULES, rule: 'best5' }, by: 'p1' }],
   tour: { kind: 'double', by: 'p1', rules: { ...DEFAULT_TOUR_RULES, kind: 'double' }, started: true, players: [{ pid: 'p1', name: 'Mike', wins: 1, losses: 0, out: false }], matches: [{ a: 'p1', b: 'p2', winner: 'p1', g: null, round: 1 }], champion: null },
@@ -26,8 +26,23 @@ describe('room messages', () => {
     expect(parseRoomClient(JSON.stringify({ t: 'g', g: 1, m: { t: 'tin', s: 0, k: 3, a: [1] } }))).toEqual({ t: 'g', g: 1, m: { t: 'tin', s: 0, k: 3, a: [1] } });
     expect(parseRoomClient(JSON.stringify({ t: 'g', g: 1, m: { t: 'flag', why: 'x' } }))).toEqual({ t: 'g', g: 1, m: { t: 'flag', why: 'x' } });
     expect(parseRoomClient(JSON.stringify({ t: 'radd', name: '  ' }))).toBeNull();
-    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['Jeanne'] }))).toMatchObject({ people: ['Jeanne'] });
-    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['a', 'b', 'c', 'd'] }))).toBeNull();
+    expect(parseRoomClient(JSON.stringify({ t: 'rcode' }))).toEqual({ t: 'rcode' });
+    // A room's state carries its 12-letter id and the join code (or null once it has run out).
+    expect(parseRoomServer(JSON.stringify({ ...state, join: null }))).toMatchObject({ join: null });
+    expect(parseRoomServer(JSON.stringify({ ...state, join: { code: 'ABCDE', left: 5 } }))).toBeNull();
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'ABCDEFGHJKLM' }))).toMatchObject({ room: 'ABCDEFGHJKLM' });
+    // Guests use preset names only (Mike, 2026-12-19): nobody types a name for someone else.
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['Ladybug'] }))).toMatchObject({ people: ['Ladybug'] });
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['Jeanne'] }))).toBeNull();
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'new', people: ['Ant', 'Ant', 'Moth', 'Snail', 'Beetle'] }))).toBeNull();
+    expect(isGuestName('Firefly 2')).toBe(true);
+    expect(isGuestName('Firefly 0')).toBe(false);
+    expect(isGuestName('Fire 2')).toBe(false);
+    // A signed-out device: its random key and up to 4 guests.
+    const key = 'k'.repeat(20);
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'ABCD', guest: key, people: ['Ant', 'Ant', 'Moth', 'Snail'] }))).toMatchObject({ guest: key });
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'ABCD', guest: key }))).toBeNull();
+    expect(parseClient(JSON.stringify({ t: 'hello', v: 5, level: 5, speed: 1, room: 'ABCD', guest: 'short', people: ['Ant'] }))).toBeNull();
   });
 
   it('a session builds its tables from the start, or catches up from the record', () => {
