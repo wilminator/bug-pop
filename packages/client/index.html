@@ -234,15 +234,15 @@
           <button id="vsQuick" class="primary">Find a player</button>
           <label class="vs-check"><input type="checkbox" id="vsHumansOnly" /> People only: never offer me a computer opponent</label>
           </div>
+          <!-- Signed out: make or join a room as a guest with a preset name (Mike, 2026-12-18/20; src/main.ts). -->
+          <label id="vsGuestRow" hidden>Your name <select id="vsGuestName"></select></label>
+          <p id="vsGuestNote" class="fine" hidden>You're playing as a guest. Nothing about you is kept after you leave the room.</p>
           <div id="vsNewPart" hidden>
-          <p class="fine">Open a private room, then share its code or QR code with friends.</p>
+          <p class="fine">Open a private room, then share its code or QR code with friends. A code works for 2 minutes; anyone in the room can make a new one.</p>
           <button id="vsCreate" class="primary">Create a room</button>
           </div>
           <div id="vsRoomPart" hidden>
           <label>Room code <input id="vsCode" maxlength="4" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ABCD" /></label>
-          <!-- Signed out: join as a guest with a preset name (Mike, 2026-12-18; src/main.ts). -->
-          <label id="vsGuestRow" hidden>Your name <select id="vsGuestName"></select></label>
-          <p id="vsGuestNote" class="fine" hidden>You're joining as a guest. Nothing about you is kept after you leave the room.</p>
           <button id="vsJoin" class="primary">Join the room</button>
           <button id="vsScan">Scan a room QR code</button>
           </div>
@@ -263,8 +263,11 @@
         <div class="card room-share">
           <img id="roomQr" alt="QR code that opens this room" width="160" height="160" />
           <div>
-            <p>Friends join with the code <b id="roomCodeText"></b>: they scan this, open the link you share, or type it under Join room.</p>
+            <!-- The join code works for 2 minutes (Mike, 2026-12-20); anyone in the room can make a new one. -->
+            <p id="roomCodeLive">Friends join with the code <b id="roomCodeText"></b>: they scan this, open the link you share, or type it under Join room. <span id="roomCodeLeft"></span></p>
+            <p id="roomCodeGone" hidden>The join code has run out. Make a new one when someone else wants to join.</p>
             <button id="roomShareBtn">Share join link</button>
+            <button id="roomNewCode">New code</button>
           </div>
         </div>
         <div class="card">

@@ -920,18 +920,16 @@ async function main() {
     gateOnline();
   };
   /**
-   * Signed out is kid treatment (Mike, 2026-12-18): Join room works as a guest with a preset name;
-   * Quick play and New room need a sign-in (accounts are 13 and up).
+   * Signed out is kid treatment (Mike, 2026-12-18): New room and Join room work as a guest with a
+   * preset name (Mike, 2026-12-20); Quick play needs a sign-in (accounts are 13 and up).
    */
   function gateOnline() {
-    const out = account.kind === 'signedOut', guest = out && tab === 'room';
+    const out = account.kind === 'signedOut', guest = out && (tab === 'room' || tab === 'new');
     $('vsOnlineSignedOut').hidden = !out || guest;
     $('vsOnlinePlay').hidden = out && !guest;
     $('vsGuestRow').hidden = !guest;
     $('vsGuestNote').hidden = !guest;
-    $('vsSignedOutText').textContent = tab === 'new'
-      ? 'Making a room needs someone signed in (13 and up). Anyone can join a room with its code from Join room.'
-      : 'Quick play needs you to be signed in (13 and up). Your single player game stays right where it is.';
+    $('vsSignedOutText').textContent = 'Quick play needs you to be signed in (13 and up). Rooms work without signing in. Your single player game stays right where it is.';
   }
   guestNameOptions($<HTMLSelectElement>('vsGuestName'));
   const openMulti = (t: typeof tab) => {

@@ -149,6 +149,15 @@ const seat = (x: unknown): x is 0 | 1 | null => x === 0 || x === 1 || x === null
 const MAX_TICK = 60 * 60 * 60 * 3; // three hours
 /** A room code: 4 capital letters, or 'new' to open a room. */
 export const ROOM_CODE = /^(?:[A-Z]{4}|new)$/;
+/**
+ * A room's own id (Mike, 2026-12-20): 12 letters, never shown, never guessable. People in the room
+ * get back in with it after a dropped connection; signed-in friends join with it from their
+ * friends' rooms list or an invite. Everyone else joins with a 4-letter join code that works for
+ * JOIN_CODE_MS. (Rooms made before this kept their 4-letter code as their id.)
+ */
+export const ROOM_ID = /^(?:[A-Z]{12}|[A-Z]{4})$/;
+/** How long a room's join code (and its QR code and link) works: 2 minutes (Mike, 2026-12-20). */
+export const JOIN_CODE_MS = 2 * 60_000;
 
 function obj(raw: string, max = MAX_MESSAGE_BYTES): Record<string, unknown> | null {
   if (raw.length > max) return null;
@@ -187,7 +196,7 @@ export function parseClient(raw: string): ClientMsg | null {
         hello.guest = m.guest;
       }
       if (m.room === undefined) return hello;
-      return typeof m.room === 'string' && ROOM_CODE.test(m.room) ? { ...hello, room: m.room } : null;
+      return typeof m.room === 'string' && (ROOM_CODE.test(m.room) || ROOM_ID.test(m.room)) ? { ...hello, room: m.room } : null;
     }
     case 'in': return inputs(m);
     case 'took': return took(m);
@@ -433,6 +442,8 @@ export type GiveUp = { t: 'rfree'; pid: string };
 export type TakeSeat = { t: 'rtake'; pid: string; g: number; s: number };
 /** Which game this device watches (it gets that game's moves), or none. */
 export type View = { t: 'rview'; g: number | null };
+/** Make a fresh join code for the room (the old one stops working). Anyone in the room may. */
+export type NewCode = { t: 'rcode' };
 /** Whoever made the tournament starts it with everyone signed up. */
 export type StartTour = { t: 'rtour'; by: string };
 /** A person's choices on a game's settings card (like 'set'). */
@@ -444,7 +455,7 @@ export type GameSet = { t: 'gset'; g: number; pid: string; level: number; speed:
 export type GameResumeReady = { t: 'gready'; g: number; pid: string; ready: boolean };
 /** A table message for game `g` (moves, takes, hand-backs, my result). */
 export type GameMsg = { t: 'g'; g: number; m: TableMsg | TableDone | Flag };
-export type RoomClientMsg = AddPerson | DropPerson | NewGame | NewTour | TourJoin | Invite | Answer | WatchOnly | GiveUp | TakeSeat | View | StartTour | GameSet | GameResumeReady | GameMsg | Quit;
+export type RoomClientMsg = AddPerson | DropPerson | NewGame | NewTour | TourJoin | Invite | Answer | WatchOnly | GiveUp | TakeSeat | View | StartTour | GameSet | GameResumeReady | GameMsg | Quit | NewCode;
 
 // Server to client, in a room.
 /** An invite waiting for an answer: to game `g` (null: the tournament), from someone by name. */
@@ -460,7 +471,11 @@ export type TourMatch = { a: string; b: string; winner: string | null; g: number
 /** Before it starts, `players` are the people signed up. */
 export type TourInfo = { kind: TourKind; by: string | null; rules: TourRules; started: boolean; players: TourPlayer[]; matches: TourMatch[]; champion: string | null };
 /** Everything about the room, sent whenever it changes. */
-export type RoomState = { t: 'rstate'; code: string; people: RoomPerson[]; games: RoomGame[]; tour: TourInfo | null };
+/**
+ * `code`: the room's own id (ROOM_ID; keep it to come back, never show it). `join`: the join code to
+ * show and share, and how many ms it still works (null: none, or it ran out; anyone can make one).
+ */
+export type RoomState = { t: 'rstate'; code: string; join: { code: string; left: number } | null; people: RoomPerson[]; games: RoomGame[]; tour: TourInfo | null };
 export type LobbySeat = { name: string; level: number; speed: Speed; power: boolean; ready: boolean; pid?: string; cpu?: BotName };
 /** A game's settings card before each round (like 'lobby'). */
 export type GameLobby = { t: 'globby'; g: number; round: number; wins: number[]; seats: LobbySeat[]; startsIn: number };
@@ -532,6 +547,7 @@ export function parseRoomClient(raw: string): RoomClientMsg | null {
     case 'gready': return gameNo(m.g) && pid(m.pid) && typeof m.ready === 'boolean' ? { t: 'gready', g: m.g, pid: m.pid, ready: m.ready } : null;
     case 'rtake': return pid(m.pid) && gameNo(m.g) && seatNo(m.s) ? { t: 'rtake', pid: m.pid, g: m.g, s: m.s } : null;
     case 'rview': return m.g === null || gameNo(m.g) ? { t: 'rview', g: m.g as number | null } : null;
+    case 'rcode': return { t: 'rcode' };
     case 'rtour': return pid(m.by) ? { t: 'rtour', by: m.by } : null;
     case 'gset':
       return gameNo(m.g) && pid(m.pid) && int(m.level, 1, 100) && speed(m.speed) && typeof m.power === 'boolean' && typeof m.ready === 'boolean'
@@ -557,7 +573,10 @@ function lobbySeat(x: unknown): LobbySeat | null {
 }
 
 function roomState(m: Record<string, unknown>): RoomState | null {
-  if (typeof m.code !== 'string' || !/^[A-Z]{4}$/.test(m.code)) return null;
+  if (typeof m.code !== 'string' || !ROOM_ID.test(m.code)) return null;
+  const j = m.join && typeof m.join === 'object' ? (m.join as Record<string, unknown>) : null;
+  if (m.join !== null && !(j && typeof j.code === 'string' && /^[A-Z]{4}$/.test(j.code) && int(j.left, 0, JOIN_CODE_MS))) return null;
+  const join = j ? { code: j.code as string, left: j.left as number } : null;
   const list = (x: unknown) => (Array.isArray(x) ? (x as unknown[]).map(v => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})) : null);
   const people = list(m.people), games = list(m.games);
   if (!people || people.length > MAX_ROOM || !games || games.length > MAX_ROOM) return null;
@@ -606,7 +625,7 @@ function roomState(m: Record<string, unknown>): RoomState | null {
     }
     tour = { kind: t.kind as TourKind, by: t.by as string | null, rules: trules, started: t.started, players: tp, matches: tm, champion: t.champion as string | null };
   }
-  return { t: 'rstate', code: m.code, people: ps, games: gs, tour };
+  return { t: 'rstate', code: m.code, join, people: ps, games: gs, tour };
 }
 
 /** Read a room message from the server, or null. */

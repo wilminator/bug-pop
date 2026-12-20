@@ -104,6 +104,7 @@ export class RoomScreen {
     deps.friends?.listen(() => { if (this.session?.state && this.entered) this.render(this.session.state); });
     $('roomLeave').addEventListener('click', () => { deps.audio.play('select'); this.leave(); });
     $('roomShareBtn').addEventListener('click', () => void this.share());
+    $('roomNewCode').addEventListener('click', () => { deps.audio.play('select'); this.session?.newCode(); });
     $('roomStart').addEventListener('click', () => { deps.audio.play('select'); this.make(); });
     $('roomAddForm').addEventListener('submit', e => {
       e.preventDefault();
@@ -248,6 +249,7 @@ export class RoomScreen {
     const s = this.session;
     if (!s) return;
     const now = performance.now();
+    if (this.entered && this.joinUntil) this.showCodeTime();
     for (const [g, t] of s.tables) {
       if (s.ended.has(g) || t.result || t.flagged) continue;
       let t0 = this.t0.get(g) ?? now;
@@ -310,9 +312,11 @@ export class RoomScreen {
   private render(st: RoomState) {
     const s = this.session!;
     const mine = this.mine();
-    $('roomTitle').textContent = `Room ${st.code}`;
-    $('roomCodeText').textContent = st.code;
-    this.drawQr(st.code);
+    // st.code is the room's own id (kept to come back, never shown); st.join is the code to share.
+    $('roomTitle').textContent = st.join ? `Room ${st.join.code}` : 'Room';
+    this.joinUntil = st.join ? performance.now() + st.join.left : 0;
+    if (st.join) { $('roomCodeText').textContent = st.join.code; this.drawQr(st.join.code); }
+    this.showCodeTime();
     $('roomStatus').textContent = 'Make a game, join one, or watch. Anyone in a game can invite the others.';
     const name = (pid: string | null) => st.people.find(p => p.pid === pid)?.name ?? 'Someone';
     const t = st.tour;
@@ -567,6 +571,24 @@ export class RoomScreen {
     s.view(g);
   }
 
+  /** When the join code stops working, by performance.now() (0: there is none). */
+  private joinUntil = 0;
+
+  /** "Works for 1:45", or the code has run out (then the QR and link go too). Called every tick. */
+  private showCodeTime() {
+    const left = this.joinUntil - performance.now();
+    const live = left > 0;
+    $('roomCodeLive').hidden = !live;
+    $('roomQr').hidden = !live;
+    $('roomShareBtn').hidden = !live;
+    $('roomCodeGone').hidden = live;
+    if (!live) { this.qrFor = ''; return; }
+    const s = Math.ceil(left / 1000);
+    const text = `It works for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} more.`;
+    const el = $('roomCodeLeft');
+    if (el.textContent !== text) el.textContent = text;
+  }
+
   private qrFor = '';
   private link(code: string) {
     const url = new URL(location.pathname, location.origin);
@@ -584,8 +606,8 @@ export class RoomScreen {
   }
 
   private async share() {
-    const code = this.session?.state?.code;
-    if (!code) return;
+    const code = this.session?.state?.join?.code;
+    if (!code || this.joinUntil <= performance.now()) return;
     this.deps.audio.play('select');
     const link = this.link(code), btn = $<HTMLButtonElement>('roomShareBtn');
     try {
